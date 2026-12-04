@@ -107,7 +107,7 @@ describe("area decisions and ranking", () => {
     const client = { messages: { create: async (p: { system: { text: string }[] }) => { system = p.system.map((b) => b.text).join(""); return { content: [{ type: "text", text: JSON.stringify({ considered: all([]), findings: [] }) }] }; } } } as unknown as Anthropic;
     await identifyFailures(checkout, { client });
     for (const area of REVIEW_AREAS) expect(system).toContain(area);
-    expect(system).toMatch(/A finding in an area you marked as not applying is a contradiction/);
+    expect(system).toMatch(/a finding in an area marked as not applying, is a contradiction/);
   });
 
   it("the tool schema validates as JSON Schema 2020-12, requires considered and forbids extras", () => {

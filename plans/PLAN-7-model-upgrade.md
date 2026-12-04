@@ -1,6 +1,6 @@
 # PLAN-7: Upgrade the AI layer to current Claude capabilities
 
-Status: **Phases 1 and 2 done and verified live (Dec 4 2026).** Phase 1 ($0.54): 8/8 clean, every schema accepted. Phase 2 (~$1.35): 16/17 eval runs clean with 0 retries, and findings at medium effort deeper and faster than before. Phases 3–4 not started.
+Status: **Phases 1–3 done and verified live (Dec 4 2026).** Phase 1 ($0.54): 8/8 clean, every schema accepted. Phase 2 (~$1.35): 16/17 eval runs clean, findings at medium deeper and faster. Phase 3 ($1.16): 15/15 clean with 0 retries, and findings retries gone (0 of 6 calls, was 3 of 6). Phase 4 not started.
 
 ## Where we are
 
@@ -78,6 +78,16 @@ Prompts were tuned against Sonnet 5 with no thinking. Run the `prompt-audit` pas
 - **Trim** "Found live: …" stories inside prompt text (for example `chatWithProject.ts:136`). Keep the rule and move the story to the code comment or `docs/context/`. The model needs the rule, not how we found it.
 - **Remove** any workaround that thinking now covers, only where the eval shows no regression.
 - Drop the system-prompt line asking the model to reason in output fields only where that field isn't user-facing. Rationale fields stay, because the user reads them.
+
+**As built (Phase 3):** 9 audit findings applied, plus one fix the live check called for.
+- **Findings prompt:** defined `applies` as "you list at least one finding in that area", with an area whose only risk is excluded (an instance count, already reported) decided false. This was the cause of the findings retries.
+- **Conflicting at-scale rules:** the older "not a finding yet" line was rewritten to match the newer bitesAt contract.
+- **The extra fix:** the first live run showed the model marking scale-independent risks (a config service with no fallback, assets with no rollback) as "larger-scale", so the code hid them at the launch tier. The bitesAt instruction now says the question is whether the failure depends on load.
+- **Chat:** a part named by its role, when exactly one component plays that role, is that component; emphasis on the "no-change" bucket toned down; the history note moved to a code comment; the sentence cap made qualitative.
+- **Explain-fix:** "computed risk" corrected.
+- **Every prompt:** "Output only the structured …" lines removed (structured output enforces the shape), as were "same as always" and "as before". The build prompt lost "reason first, conclude second".
+- **Not changed:** broad capital-letter emphasis, "think like an architect", and two overlapping edge-keeping passages that agree.
+- **Tests:** 344 engine (+4), each new test mutation-checked.
 
 ### Phase 4: Caching and chat structure (small cost win)
 

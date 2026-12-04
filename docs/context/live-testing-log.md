@@ -28,3 +28,8 @@ After the switch from a forced tool call to `output_config.format` (Sonnet 5 / H
 ## Sonnet 5.5 / Haiku 5.5 with adaptive thinking (PLAN-7 phase 2) checked live: 16/17 runs clean, 0 retries in the eval (~$1.35)
 
 `EVAL_SET=all`: 14/15 scenarios clean, 0 failed attempts, $0.64 (the 8 small scenarios $0.23, against $0.52 in phase 1; the scenarios run concurrently and share cached prompts, so this is a rough comparison). The one problem was L-amazon+queue: chat asked about "fulfilment" instead of queuing; two re-runs ($0.16) both queued it. Per-step time, now printed by the eval: chat route 1.9s, coverage and workload 3.4s, extended propose and revise ~5s, reworkModel 5.9s (max 11.9s), fromProse 8.1s (max 13.9s), fromProse:complete up to 15.5s. Everything is far inside the 150s call timeout and 300s route limit. Findings depth comparison ($0.37, plus about $0.10 on a first run that crashed the script when the old-behavior arm failed): see "Sonnet 5.5 with thinking at medium effort" in `findings-and-chat.md`. Not observed live: a server-side refusal fallback, a cut-off answer.
+
+
+## Prompt audit (PLAN-7 phase 3) checked live: 15/15 clean, findings retries gone ($1.16)
+
+`EVAL_SET=all` 15/15 clean, 0 retries, $0.91 (a cold cache after the prompt changes; the phase 2 eval ran right after a warming run, so its $0.64 is not comparable). Findings on a fresh Apex-Arena-like build: first 3 samples had 0 retries but showed only 3–4 findings ($0.12). One raw-output call ($0.03) found the cause, scale-independent risks tagged larger-scale (see `findings-and-chat.md`). After the bitesAt fix, 3 samples on the same build ($0.10) showed the same 6 findings, 0 retries. Not covered: findings above the launch tier after the bitesAt change.

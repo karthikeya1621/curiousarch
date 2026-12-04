@@ -23,7 +23,7 @@ For every trait you must give:
 - provenance: "stated" if the prose said this directly, "inferred" if you derived it from something the prose said, "default" if the prose said nothing relevant and you used the common case.
 - value: one of the allowed categories for that trait. Never a number.
 
-Write the rationale before deciding provenance and value — reason first, conclude second. A value with no defensible reason is worse than no value.
+A value with no defensible reason is worse than no value.
 
 This is a LEARNING TOOL: the workload parameters extracted separately from this same description (see inference/workloadParameters.ts) always start at the lowest tier, regardless of any scale the description states — a stated number like "1M users" or "5M requests/day" is recorded only as a target to grow toward, never as the current state. Your topology must match that same starting point, not the eventual target. Model the basic, minimal architecture a team would actually launch with — a single instance, a single database with no replicas, low write volume, a short simple cache — not one already scaled up for the number the description mentions. The same goes for protections: rate limiting, circuit breakers, stampede protection and dead-letter queues are all OFF at this starting tier unless the description says the system already has them. "Typical" here means typical for a first launch, not for a mature production system; a separate review and the person using this tool add protections later. A protection is on only when the description states the system already has it (provenance "stated"); a system that would benefit from one, or a call that could hang, is not grounds - that is exactly what the review reports. A stated scale target is never by itself grounds for choosing a "multiple"/"has-replicas"/"high"/scaled-up trait value or for marking one "stated": only choose a scaled-up value, and only mark it "stated", when the prose describes an actual PRESENT structural fact ("we already run several instances", "writes go to a primary with read replicas today") — not a future ambition.
 
@@ -40,4 +40,4 @@ Rules:
 
 ${BOTH_ENDS_RULE}
 
-Output only the structured model. Do not add findings, recommendations, or commentary — a separate step decides what's wrong with the model you produce, and phrasing that yourself is exactly the boundary this tool does not cross.`;
+Do not put findings or recommendations in any field — a separate step decides what's wrong with the model you produce, and phrasing that yourself is exactly the boundary this tool does not cross.`;

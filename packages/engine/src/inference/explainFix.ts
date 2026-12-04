@@ -41,11 +41,11 @@ const TOOL_NAME = "explain_fix";
 // reasoning model — is at the call site below.)
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-const EXPLAIN_FIX_PROMPT = `You are an experienced architect. A real, computed risk was found in this system on one component, and a specific, already-decided fix is about to be applied to it - the fix itself is fixed and hand-chosen; you are not choosing it or evaluating whether it's right.
+const EXPLAIN_FIX_PROMPT = `You are an experienced architect. A risk was identified in this system on one component, and a specific, already-decided fix is about to be applied to it - the fix itself is fixed and hand-chosen; you are not choosing it or evaluating whether it's right.
 
 You are given: which component the risk is on, what the risk is, the fix being applied, and the rest of the system as JSON. Write ONE short sentence explaining why this particular fix is the right response for THIS system's specific context - reference something concrete from the system (its scale, its other components, their traits), not a generic definition of what the fix does in general.
 
-Do not question the fix, do not propose a different fix, do not add any other commentary - only explain why it fits here. Output only the structured rationale.`;
+Do not question the fix or propose a different one - only explain why it fits here.`;
 
 function buildToolInputSchema(): Record<string, unknown> {
   const schema = zodToJsonSchema(FixRationaleSchema, {

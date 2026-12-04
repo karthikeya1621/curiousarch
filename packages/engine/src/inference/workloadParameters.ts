@@ -131,9 +131,7 @@ You produce exactly two fields, "users" and "requests", each with "included" (is
 - Decide which dimension(s) the description actually establishes. "1M users" or any mention of people/accounts/customers -> include "users". "5M requests" or any mention of request/query/call volume or rate -> include "requests". Both mentioned -> include both. Neither clearly stated -> include "users" only, since every system has users even if the description didn't say so — at least one of the two must be included.
 - For a dimension you include: tier is ALWAYS the lowest step of its ladder (100 for users, 1000 for requests) — never the number stated in the description, no matter how large. This is deliberate: the person learning starts small and raises it themselves to see what breaks. target is the closest ladder step to the number the description actually stated (e.g. "1M users" -> target 1000000); if no number was stated for a dimension you're including anyway, set target equal to tier.
 - For a dimension you do NOT include: set included to false, and set both tier and target to that dimension's lowest ladder step.
-- The users ladder is exactly: 100, 10000, 1000000, 100000000. The requests ladder is exactly: 1000, 100000, 10000000, 1000000000. Never a value outside the relevant list, even for a dimension you're not including.
-
-Output only the structured parameters. Do not add commentary.`;
+- The users ladder is exactly: 100, 10000, 1000000, 100000000. The requests ladder is exactly: 1000, 100000, 10000000, 1000000000. Never a value outside the relevant list, even for a dimension you're not including.`;
 
 export async function extractWorkloadParameters(
   description: string,

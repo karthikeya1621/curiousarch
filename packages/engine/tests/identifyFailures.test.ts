@@ -296,3 +296,56 @@ describe("identifyFailures tells the review what the tool already reports", () =
     expect(system).toMatch(/same problem in other words/);
   });
 });
+
+describe("the findings prompt defines an area decision against its own exclusions", () => {
+  // Found live (PLAN-7 phase 2): 3 of 6 Sonnet 5.5 findings calls were sent back because an area was decided as
+  // applying while its only risk was one the prompt says not to report (already reported, or an instance count).
+  it("says 'applies' means a finding is listed, and that an excluded-only area is decided false", async () => {
+    let system = "";
+    const client = {
+      messages: {
+        create: async (p: { system: { text: string }[] }) => {
+          system = p.system.map((b) => b.text).join("");
+          return { content: [{ type: "text", text: JSON.stringify({ findings: [] }) }] };
+        },
+      },
+    } as unknown as import("@anthropic-ai/sdk").default;
+    await identifyFailures(checkout, { client });
+    expect(system).toMatch(/"applies" means you list at least one finding in that area/);
+    expect(system).toMatch(/an instance count, or something under "Already reported" - set applies to false/);
+  });
+
+  it("no longer tells the model to leave larger-scale risks out — they are reported and marked, and the tool holds them back", async () => {
+    let system = "";
+    const client = {
+      messages: {
+        create: async (p: { system: { text: string }[] }) => {
+          system = p.system.map((b) => b.text).join("");
+          return { content: [{ type: "text", text: JSON.stringify({ findings: [] }) }] };
+        },
+      },
+    } as unknown as import("@anthropic-ai/sdk").default;
+    await identifyFailures(checkout, { client });
+    expect(system).not.toMatch(/is not a finding yet/);
+    expect(system).toMatch(/reported with bitesAt "larger-scale", never as critical/);
+  });
+});
+
+describe("bitesAt is about whether the failure depends on load", () => {
+  // Found live (PLAN-7 phase 3): a config service with no fallback and assets that can't be rolled back were marked
+  // "larger-scale" at the launch tier, so the code held them back although they break at any scale.
+  it("tells the model a scale-independent failure is 'now', and what 'larger-scale' is for", async () => {
+    let system = "";
+    const client = {
+      messages: {
+        create: async (p: { system: { text: string }[] }) => {
+          system = p.system.map((b) => b.text).join("");
+          return { content: [{ type: "text", text: JSON.stringify({ findings: [] }) }] };
+        },
+      },
+    } as unknown as import("@anthropic-ai/sdk").default;
+    await identifyFailures(checkout, { client });
+    expect(system).toMatch(/The question is whether the failure depends on load/);
+    expect(system).toMatch(/is "now", even at a hundred users/);
+  });
+});

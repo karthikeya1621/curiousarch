@@ -365,9 +365,7 @@ ${EDGE_REQUIREMENT}
 
 This is a LEARNING TOOL: the system's workload starts at its lowest tier regardless of any scale the description states — a stated number is a future target, never the current state (the base topology you were given already reflects this). Match that same starting point: default to the minimal trait value ("single" instance, "fixed" scaling, and no protections - a timeout, a fallback, origin shielding, versioning, locking and the like stay OFF unless the description says the system has them) even when the description mentions a large eventual scale, and only choose a scaled-up value — or mark a trait "stated" — when the prose describes an actual PRESENT structural fact, not a future ambition.
 
-How to answer: first decide, for EACH of the ${EXTENDED_KINDS.length} kinds in "considered", whether this system needs one (needed true or false) and give a short "evidence" - what the description says, or why it is not needed. Then return components for exactly the kinds you marked needed, with their edges. Deciding all seven, one by one, comes first: an answer that lists no components must come from seven considered "no" decisions, not from skipping the question.
-
-Output only the structured decisions, components and edges. Do not add commentary.`;
+How to answer: first decide, for EACH of the ${EXTENDED_KINDS.length} kinds in "considered", whether this system needs one (needed true or false) and give a short "evidence" - what the description says, or why it is not needed. Then return components for exactly the kinds you marked needed, with their edges. Deciding all seven, one by one, comes first: an answer that lists no components must come from seven considered "no" decisions, not from skipping the question.`;
 
 export const REVISE_PROMPT = `You are reconsidering a system's EXTENDED components — the small additional set beyond its base topology (gateway/service/cache/database/queue) — as part of a broader rework of the whole system.
 
@@ -391,15 +389,13 @@ Once every kind is decided, each PREVIOUS extended component also goes in exactl
 - "keep": the ids you leave EXACTLY as they are - and only when every rationale it carries is still true at the current scale (one that names an old scale or says "starting tier" must be returned again, fresh).
 - "components": the components you ADD or CHANGE, each in full (a changed one keeps its exact same id).
 - "remove": ids you take out - only when a listed fix or requested change asks for it.
-"edges" is the complete list of edges touching any extended component, as before.
+"edges" is the complete list of edges touching any extended component.
 
 The default action for every previous extended component is to KEEP it, with its EXACT same id, and keep its edge(s) as they were (see above) — re-pointing one to the equivalent base component only where its base end no longer exists (base component ids may have changed during the rework you're not shown the details of). Only drop one if the system described no longer has any plausible need for it at all - not because the base topology's ids changed, not because you're being cautious, and never as a default. This is the same "preserve by default" rule the base rework itself follows: silently losing something the user's system already had is a mistake, not a simplification. Only mint a new id for something genuinely new that didn't exist before.
 
 You may also be given additional context about a specific request already being applied elsewhere to this system right now - a chat-requested change, or a fix the user explicitly chose. If it calls for adding, modifying, or removing one of your own extended-kind components, implement that now; it takes priority over "preserve by default" above where the two genuinely conflict. If none is given, or it has nothing to do with your kinds, "preserve by default" is all that applies.
 
-${EDGE_REQUIREMENT}
-
-Output only the structured components and edges. Do not add commentary.`;
+${EDGE_REQUIREMENT}`;
 
 /**
  * Two defensive passes before anything reaches the model, on top of the

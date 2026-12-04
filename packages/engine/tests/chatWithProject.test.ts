@@ -90,7 +90,7 @@ describe("chatWithProject", () => {
 
     expect(systemPrompt).toMatch(/no markdown/i);
     expect(systemPrompt).toMatch(/numbered or bulleted list/i);
-    expect(systemPrompt.toLowerCase()).toContain("2-4 sentences");
+    expect(systemPrompt).toMatch(/read at a glance in a chat bubble/);
   });
 
   // Found live: asked "analyze the flow" right after a chat-queued change
@@ -226,7 +226,7 @@ describe("route prompt", () => {
       },
     } as unknown as import("@anthropic-ai/sdk").default;
     await chatWithProject({ id: "m", name: "m", workload: {}, components: [], edges: [] } as never, "Remove the cache.", [], [], [], [], { client });
-    expect(system).toMatch(/"no-change": FIRST check the message[\s\S]*ALREADY TRUE[\s\S]*Nothing is queued/);
+    expect(system).toMatch(/"no-change": check the message[\s\S]*already true[\s\S]*Nothing is queued/);
   });
 });
 
@@ -358,5 +358,15 @@ describe("the chat route is a utility step", () => {
     await chatWithProject(checkout, "why?", [], noFindings, noPendingFixes, noPendingChanges, { client });
     expect(params!.model).toBe(UTILITY_MODEL);
     expect(params!.output_config?.effort).toBe("low");
+  });
+});
+
+describe("a part named by its role is not missing", () => {
+  it("tells chat to treat a role that exactly one component plays as that component, and to ask only when none or several fit", async () => {
+    let system = "";
+    const client = fakeClient([toolUseResponse("route_chat_message", questionRoute)], (p) => (system = systemText(p)));
+    await chatWithProject(checkout, "why?", [], noFindings, noPendingFixes, noPendingChanges, { client });
+    expect(system).toMatch(/names by its role rather than its label is not missing/);
+    expect(system).toMatch(/Ask only when no component fits or more than one could/);
   });
 });

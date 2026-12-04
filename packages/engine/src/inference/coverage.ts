@@ -37,9 +37,7 @@ You are given the description and the drafted model's components (id, kind, labe
 - componentId: for a "base" part, the id of the drafted component that covers it, or "" when nothing in the draft covers it. A part that naturally lives inside a broader component counts as covered by that component - give its id. For an "extended" or "not-built" part, "".
 - reason: one short line - what covers it, or why nothing does.
 
-Be honest, not generous: "" means the draft really leaves the part out. Do not invent parts the description does not name.
-
-Output only the structured list.`;
+Be honest, not generous: "" means the draft really leaves the part out. Do not invent parts the description does not name.`;
 
 function buildTool(): Anthropic.Tool {
   const schema = zodToJsonSchema(CoverageSchema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<string, unknown>;

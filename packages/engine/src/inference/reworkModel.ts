@@ -88,7 +88,7 @@ If specific fixes or requested changes are listed, implement each of them precis
 
 Some parts of a system are of an EXTENDED kind (${EXTENDED_KINDS.join(", ")}). Those belong to a separate step: you are NOT shown them in the model JSON (at most a short note after it says they exist), so never output a component of one of those kinds, never reuse a name that sounds like one as a component id, and never reference one in an edge - every edge you output must connect two components that are in YOUR output. That separate step re-wires them into your result afterwards, so nothing about them is lost by your leaving them out. Every connection between two components you both keep must still exist in your output unless the architecture genuinely no longer calls for it. Dropping one for any other reason is a mistake - when in doubt, keep it. When a chosen fix or requested change puts a component BETWEEN two you keep (a queue, a cache, a proxy), route the connection through it and remove the direct edge - keeping both leaves two competing paths. List each edge once.
 
-Rules, same as always:
+Rules:
 - Every trait is a rough category (a boolean or a small set of choices), never a number.
 - Beyond the extended kinds mentioned above (which you never emit yourself), you may only use the five base component kinds (gateway, service, cache, database, queue) - don't invent another new one.
 - For anything that still conceptually exists from the input, reuse its EXACT same component id - this is how the interface keeps track of what's the same thing across a rework, not a new one. Only mint a new id for a component that's genuinely new.
@@ -105,7 +105,7 @@ ${TIER_GROUP_GUIDE}
 
 ${STRUCTURAL_SELF_CHECK}
 
-Output only the structured model. Do not add findings, recommendations, or commentary - a separate step decides what's wrong with the model you produce, not you.`;
+Do not put findings or recommendations in any field - a separate step decides what's wrong with the model you produce, not you.`;
 
 export type { StructuredCallOptions as ReworkModelOptions };
 export interface ReworkModelResult {

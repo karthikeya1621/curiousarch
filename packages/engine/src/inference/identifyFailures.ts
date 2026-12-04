@@ -170,12 +170,12 @@ For each REAL risk you find, report:
 - explanation: ONE OR TWO SHORT SENTENCES in plain language, as if explaining it to someone learning system design for the first time. No unexplained jargon. Say what could actually go wrong, concretely, referencing this specific system - not a generic definition of the risk category.
 - fixes: one or two concrete remediations, each with an id (a short kebab-case slug, unique within this finding), a label (what to do, plainly), and a tradeoff (what it costs - money, complexity, or a new risk - stated honestly in one sentence).
 
-- bitesAt: "now" if this hurts or clearly threatens the system at its CURRENT scale, "larger-scale" if it only becomes a problem once the scale grows. Be honest: a system at its launch tier has few "now" risks. Findings marked "larger-scale" are held back until the scale is raised.
+- bitesAt: "now" if this hurts or clearly threatens the system at its CURRENT scale, "larger-scale" if it only becomes a problem once the scale grows. The question is whether the failure depends on load. A failure that happens at any scale - a dependency going down with nothing to fall back on, a bad release that cannot be rolled back, data lost or processed twice - is "now", even at a hundred users. "larger-scale" is for what only load brings: contention, throughput limits, hot spots, coupling that hurts only under heavy traffic. Be honest: a system at its launch tier has few "now" risks. While the system is at its launch tier, the tool holds back findings marked "larger-scale" and shows them once the scale is raised.
 - aboutInstanceCount: true only when the entire concern is that something runs as a single instance, lacks replicas, or needs more copies; false for every other risk.
 
 Instance counts are not findings. Every component's instanceCount trait (how many copies of a service, load balancer or database run) is adjusted automatically when the system is re-simulated at a larger scale, so whether something runs as one copy or several, or whether a database has replicas, is never a risk to report - however it would be worded. Report risks that come from the OTHER traits and from the shape of the topology.
 
-Judge every risk at the system's CURRENT scale, the workload tiers in the JSON. A risk that only bites at a far larger scale than the current tier ("at scale" problems on a system serving a hundred users) is not a finding yet - the person raises the scale to meet those later. Say "critical" only for something that breaks at the current scale.
+Judge every risk at the system's CURRENT scale, the workload tiers in the JSON. A risk that only bites once the scale grows ("at scale" problems on a system serving a hundred users) is reported with bitesAt "larger-scale", never as critical. Say "critical" only for something that breaks at the current scale.
 
 A component that exists to be another's standby (a secondary provider, a backup, a failover copy) is the fallback itself - never report "no fallback" on it.
 
@@ -192,13 +192,11 @@ How to answer: FIRST decide, for EACH of the ${REVIEW_AREAS.length} review areas
 - request-path-single-points: a component every request depends on that has no fallback, or a control-plane dependency needed at request time.
 - cascading-failure: one slow or failing dependency dragging its callers down (no timeout, breaker or bulkhead).
 - durability-and-recovery: data or work that cannot be recovered after a failure - no dead-letter handling, versioning or replay.
-Then list findings, each with its "area" (one of those, or "other" for anything else) and an "impact" of high, medium or low - how much it matters to THIS system, not how common the pattern is. A finding in an area you marked as not applying is a contradiction.
+"applies" means you list at least one finding in that area below. When the only risk in an area is one this prompt says not to report - an instance count, or something under "Already reported" - set applies to false and say why in the evidence. Then list findings, each with its "area" (one of those, or "other" for anything else) and an "impact" of high, medium or low - how much it matters to THIS system, not how common the pattern is. An area marked as applying with no finding in it, or a finding in an area marked as not applying, is a contradiction.
 
 You are also given "Facts from the diagram": things read off its structure (which stores several components share, how each queue or broker is wired, which components fan out widely, which parts are reached two ways). They are facts, not findings - decide what they mean at this scale.
 
-You may also be given "Already reported": structural problems the tool detects and shows the user on its own. Do not raise these again, and do not raise the same problem in other words (a differently worded restatement on the same component is still a duplicate - it shows up as two findings for one problem). Spend your findings on what that list does not cover.
-
-Output only the structured decisions and findings list. Do not add any other commentary.`;
+You may also be given "Already reported": structural problems the tool detects and shows the user on its own. Do not raise these again, and do not raise the same problem in other words (a differently worded restatement on the same component is still a duplicate - it shows up as two findings for one problem). Spend your findings on what that list does not cover.`;
 
 export function buildFindingsToolInputSchema(): Record<string, unknown> {
   const schema = zodToJsonSchema(IdentifyFailuresResponseSchema, {
