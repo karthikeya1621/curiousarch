@@ -22,7 +22,7 @@ A repeatable way to review and harden this repo before a release using one **orc
 2. **Fan out (parallel, read-only).** Launch all six specialists in ONE message so they run concurrently. Each gets its brief plus the shared rules below. They return a ranked findings list in the format in [REPORT-TEMPLATE.md](REPORT-TEMPLATE.md).
 3. **Triage (orchestrator only).** Merge, de-duplicate, and **re-verify every finding against the code yourself** before believing it: specialists are cold-started and can be wrong or overstate severity. Classify each as `fix now`, `fix later`, `won't fix (reason)` or `false positive`. Anything touching money, auth or data loss defaults to `fix now`.
 4. **Fix (orchestrator, or specialists one at a time).** Changes are made serially, smallest first, by one agent, never by parallel writers on the same tree. If work must run in parallel, give each agent its own git worktree (`isolation: "worktree"`) and disjoint files, and merge yourself.
-5. **Verify.** `npm run typecheck`, `npm run lint --workspace web`, `npm test`, and `next build` in `apps/web`. For UI changes, a browser check (the `run-web` skill). New tests are mutation-checked: break the code, confirm the test fails.
+5. **Verify.** `pnpm typecheck`, `pnpm --filter web lint`, `pnpm test`, and `next build` in `apps/web`. For UI changes, a browser check (the `run-web` skill). New tests are mutation-checked: break the code, confirm the test fails.
 6. **Report.** Write the findings ledger and the go/no-go into "Runs" below, update the test counts in `CONTEXT.md`/`README.md`/`plans/PLAN-4.md`, and add durable decisions to the matching `docs/context/*.md` file. Commit only when the owner says so.
 
 ## Rules every specialist gets

@@ -5,10 +5,10 @@
     "type": "git",
     "url": "git+https://github.com/karthikeya1621/curiousarch.git"
   },
-  "workspaces": ["packages/*", "apps/*"],
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev": "npm run dev --workspace=apps/web"
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "dev": "pnpm --filter web dev"
   }
 }

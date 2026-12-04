@@ -54,10 +54,10 @@ plans/              The phased product roadmap, from where the project currently
 ## Getting started
 
 ```bash
-npm install
-npm test           # 701 tests across both workspaces
-npm run typecheck
-npm run dev         # serves apps/web at http://localhost:3000
+pnpm install
+pnpm test           # 701 tests across both workspaces
+pnpm typecheck
+pnpm dev            # serves apps/web at http://localhost:3000
 ```
 
 Running the web app locally needs a few environment variables (an Anthropic API key, a Supabase project) — see [`apps/web/README.md`](apps/web/README.md) for the full setup, and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for deploying it yourself.

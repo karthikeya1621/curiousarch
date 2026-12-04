@@ -3,9 +3,9 @@
 CuriousArch's headless architecture-modelling engine. No React, no DOM.
 
 ```bash
-npm install
-npm test          # 325 tests
-npm run typecheck
+pnpm install      # from the monorepo root
+pnpm test         # 344 tests (run inside packages/engine)
+pnpm typecheck
 ```
 
 ## What this is

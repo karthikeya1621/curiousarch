@@ -2,14 +2,15 @@
  * A live reliability check of the flow that matters most: build a system from
  * prose, ask for one change through chat, Re-simulate to apply it, and check
  * the result against invariants that don't need a person to judge. It calls
- * the real model and COSTS MONEY (~$0.15 per scenario), so it is not part of
- * `npm test`. Run it after changing a prompt or a check:
+ * the real model and COSTS MONEY (~$0.03-0.09 per scenario on Sonnet 5.5 / Haiku 5.5), so it is not part of
+ * `pnpm test`. Run it after changing a prompt or a check:
  *
- *   set -a; . ../../apps/web/.env.local; set +a   # or export ANTHROPIC_API_KEY
- *   npm run eval:live                              # every scenario
- *   EVAL_SET=large npm run eval:live               # bigger systems (small | large | flows | all; default small)
- *   EVAL_SET=flows npm run eval:live               # multi-step flows: scale steps keep extended components, a chat conversation queues nothing spurious
- *   EVAL_ONLY=shortener npm run eval:live          # names containing this
+ *   pnpm exec tsx --env-file=../../apps/web/.env.local scripts/eval-live.ts   # loads the key; sourcing .env.local in a shell can fail on its URLs
+ *   # or export ANTHROPIC_API_KEY and then:
+ *   pnpm eval:live                              # every scenario
+ *   EVAL_SET=large pnpm eval:live               # bigger systems (small | large | flows | all; default small)
+ *   EVAL_SET=flows pnpm eval:live               # multi-step flows: scale steps keep extended components, a chat conversation queues nothing spurious
+ *   EVAL_ONLY=shortener pnpm eval:live          # names containing this
  *
  * Exit code is non-zero when any scenario breaks an invariant or fails to make
  * the requested change, so it can gate a release. Failed attempts (retries) are

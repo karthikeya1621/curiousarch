@@ -28,12 +28,12 @@ runs.
 
 ## Setup
 
-From the **monorepo root** (not `apps/web`) — this is an npm workspace,
-and `npm install` only produces one correct lockfile/symlink set when run
+From the **monorepo root** (not `apps/web`) — this is a pnpm workspace,
+and `pnpm install` only produces one correct lockfile/symlink set when run
 from root:
 
 ```bash
-npm install
+pnpm install
 ```
 
 ## Run (agent path)
@@ -46,7 +46,7 @@ few seconds), then pipe a script into the driver:
 # from the monorepo root
 lsof -ti:3000 -sTCP:LISTEN | xargs -r kill   # free the port if a stale server is still up
 rm -rf apps/web/.next
-npm run dev > /tmp/nextdev.log 2>&1 &
+pnpm dev > /tmp/nextdev.log 2>&1 &
 disown
 i=0; until curl -sf http://localhost:3000 >/dev/null 2>&1 || [ $i -ge 30 ]; do sleep 1; i=$((i+1)); done
 ```
@@ -98,18 +98,15 @@ which also works fine (see Gotchas) and needs no extra tooling either way.
 ## Run (human path)
 
 ```bash
-npm run dev   # from monorepo root; serves http://localhost:3000
+pnpm dev      # from monorepo root; serves http://localhost:3000
 ```
 
 ## Test
 
 ```bash
-npm test          # from monorepo root — runs packages/engine's vitest suite
-npm run typecheck # both workspaces; apps/web's script runs `next typegen` first (see Gotchas)
+pnpm test         # from monorepo root — runs both workspaces' vitest suites
+pnpm typecheck    # both workspaces; apps/web's script runs `next typegen` first (see Gotchas)
 ```
-
-`apps/web` has no test suite of its own yet — `npm test` currently only
-exercises `packages/engine`.
 
 ---
 
@@ -196,8 +193,8 @@ exercises `packages/engine`.
   fails", not "The Replica Fails" — `click-text` matching is
   case-sensitive).
 - **`Cannot find name 'LayoutProps'` when running `tsc --noEmit`
-  directly** (bypassing the `npm run typecheck` script): run
-  `npx next typegen` first, or just use `npm run typecheck` instead of
+  directly** (bypassing the `pnpm typecheck` script): run
+  `pnpm exec next typegen` first, or just use `pnpm typecheck` instead of
   invoking `tsc` directly.
 - **Next.js dev-mode floating "N" badge appears in every screenshot**:
   that's Next's own dev-tools indicator overlay, not part of the app —

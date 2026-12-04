@@ -355,7 +355,7 @@ export type InferredSystemModel = z.infer<typeof SystemModelSchema>;
 /**
  * Compile-time guarantee that the schema's inferred shape is structurally a
  * `SystemModel`. If `types.ts` grows a field this schema doesn't produce,
- * `npm run typecheck` fails here instead of the drift surfacing at runtime.
+ * `pnpm typecheck` fails here instead of the drift surfacing at runtime.
  */
 function _assertSchemaProducesSystemModel(m: InferredSystemModel): SystemModel {
   return m;

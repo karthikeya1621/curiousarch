@@ -12,19 +12,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Installs the pnpm version pinned in package.json's "packageManager"; must run before setup-node's pnpm cache.
+      - uses: pnpm/action-setup@v6
+
       - uses: actions/setup-node@v7
         with:
           node-version-file: ".nvmrc"
-          cache: "npm"
+          cache: "pnpm"
 
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint --workspace web
-      - run: npm test
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm --filter web lint
+      - run: pnpm test
 
       # The first production build should not be Vercel's. Placeholder values, not secrets: the build only needs
       # the NEXT_PUBLIC_* names to exist; nothing here talks to Supabase or Anthropic.
-      - run: npm run build --workspace web
+      - run: pnpm --filter web build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder

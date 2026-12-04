@@ -9,12 +9,12 @@ the product/architecture picture this app implements.
 
 ## Setup
 
-From the **monorepo root**, not this directory — this is an npm workspace,
-and `npm install` only produces one correct lockfile/symlink set when run
+From the **monorepo root**, not this directory — this is a pnpm workspace,
+and `pnpm install` only produces one correct lockfile/symlink set when run
 from root:
 
 ```bash
-npm install
+pnpm install
 ```
 
 Create `apps/web/.env.local` (gitignored; copy [`.env.example`](.env.example), which lists every variable including the production and guest-trial ones, and see [`docs/DEPLOYMENT.md`](../../docs/DEPLOYMENT.md) for going live) with:
@@ -80,14 +80,14 @@ paid for but never shown (project switched, superseded, withheld) into
 ## Run
 
 ```bash
-npm run dev        # from the monorepo root — serves http://localhost:3000
+pnpm dev           # from the monorepo root — serves http://localhost:3000
 ```
 
 ## Test
 
 ```bash
-npm test          # from the monorepo root — runs both workspaces' vitest suites
-npm run typecheck # both workspaces; this app's script runs `next typegen` first
+pnpm test         # from the monorepo root — runs both workspaces' vitest suites
+pnpm typecheck    # both workspaces; this app's script runs `next typegen` first
 ```
 
 Tests here are unit-level only (the Zustand store in `lib/store/`, the
