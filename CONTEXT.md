@@ -88,7 +88,7 @@ missing feature — do not propose a node palette or a blank canvas.
 The app is a working, full-loop product, not a prototype: describe a system
 in prose, get a diagram with AI-identified findings and fixes, apply fixes
 or chat free-form to queue changes to it, Re-simulate to apply everything queued, save/reopen
-multiple projects across sessions. 687 tests passing (332 engine + 355 web),
+multiple projects across sessions. 691 tests passing (336 engine + 355 web),
 typecheck clean across both workspaces, pushed to `origin/main`.
 
 **Auth + persistence.** Magic-link email and Google login (client-side
@@ -162,7 +162,9 @@ version of this section did exactly that. In short: PLAN-4 (validate with
 real outside users and audit finding quality at volume), PLAN-5
 (shippable — cost instrumentation, credits, payments), PLAN-6 (earn trust —
 demonstrable finding quality, replacing the deleted engine's numeric
-calibration). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
+calibration), PLAN-7 (upgrade the AI layer: phase 1 done — structured outputs replace
+the forced tool call; next, Sonnet 5.5 / Haiku 5.5 with adaptive thinking
+and per-step effort). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
 that's now shipped and were deleted rather than kept as a stale roadmap —
 see git history if you need them.
 

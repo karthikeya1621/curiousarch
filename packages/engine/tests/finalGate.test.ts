@@ -5,6 +5,7 @@ import { fromProse } from "../src/inference/fromProse.js";
 import { reworkModel } from "../src/inference/reworkModel.js";
 import { checkout } from "../models/reference.js";
 import type { SystemModel } from "../src/types.js";
+import { callName } from "./helpers/callName.js";
 
 const trait = (value: unknown, provenance = "default") => ({ value, provenance, rationale: "Because." });
 const comp = (id: string, kind: string, extra: object = {}) => ({ id, kind, label: id.toUpperCase(), ...extra });
@@ -141,7 +142,7 @@ describe("ModelGateError", () => {
 });
 
 function tool(name: string, input: unknown): Anthropic.Message {
-  return { content: [{ type: "tool_use", id: "c", name, input }] } as unknown as Anthropic.Message;
+  return { content: [{ type: "text", text: JSON.stringify(input) }] } as unknown as Anthropic.Message;
 }
 const svcTrait = (value: string) => ({ rationale: "Set for the scale.", provenance: "inferred", value });
 const topology = (svcCount: string) => ({
@@ -160,7 +161,7 @@ describe("fromProse runs the final gate", () => {
     return {
       messages: {
         create: async (p: { tools?: { name: string }[]; messages: { content: unknown }[] }) => {
-          const name = p.tools?.[0]?.name ?? "";
+          const name = callName(p);
           if (name === "emit_workload_parameters") return tool(name, workloadInput);
           if (name === "emit_extended_components") return tool(name, { components: [], edges: [] });
           if (name === "emit_coverage") return tool(name, { parts: [] });

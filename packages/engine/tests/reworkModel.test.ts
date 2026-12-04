@@ -14,6 +14,7 @@ import { baseView, checkNoDroppedBaseComponents, checkNoDroppedEdges, dedupeEdge
 import { STRUCTURAL_SELF_CHECK } from "../src/inference/schema.js";
 import { checkout } from "../models/reference.js";
 import { cleanModelIdentity, unwrapIdentityText, type SystemModel } from "../src/types.js";
+import { callName } from "./helpers/callName.js";
 
 // reworkModel's own schema no longer asks for workload at all (see
 // reworkModel.ts's top comment — the user sets a tier by moving a
@@ -63,7 +64,7 @@ const invalidReworkInput = {
 
 function toolUseResponse(input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: "emit_system_model", input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -75,7 +76,7 @@ function toolUseResponse(input: unknown): Anthropic.Message {
 function emptyExtendedResponse(): Anthropic.Message {
   return {
     content: [
-      { type: "tool_use", id: "call_extended", name: "emit_extended_components", input: { components: [], edges: [] } },
+      { type: "text", text: JSON.stringify({ components: [], edges: [] }) },
     ],
   } as unknown as Anthropic.Message;
 }
@@ -183,7 +184,7 @@ describe("reworkModel", () => {
         // Only the base rework call — the second, reviseExtendedComponents
         // call also fires onCreate, and would otherwise overwrite these
         // with its own (unrelated) system/user content.
-        if ((params.tools?.[0] as { name?: string } | undefined)?.name !== "emit_system_model") return;
+        if (callName(params) !== "emit_system_model") return;
         seenSystem = params.system;
         seenUserContent = (params.messages[0] as { content: unknown }).content;
       },
@@ -216,7 +217,7 @@ describe("reworkModel", () => {
     const client = fakeClient(
       [toolUseResponse(validReworkInput), emptyExtendedResponse()],
       (params) => {
-        if ((params.tools?.[0] as { name?: string } | undefined)?.name !== "emit_system_model") return;
+        if (callName(params) !== "emit_system_model") return;
         seenUserContent = (params.messages[0] as { content: unknown }).content;
       },
     );
@@ -231,7 +232,7 @@ describe("reworkModel", () => {
   it("asks for short rationales — and keeps the ask at 8+ words, so brevity can't trip the validator's 10-character minimum", async () => {
     let system = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") {
+      if (callName(params) === "emit_system_model") {
         system = (params.system as { text: string }[]).map((b) => b.text).join("");
       }
     });
@@ -244,7 +245,7 @@ describe("reworkModel", () => {
   it("carries the superRefine-only self-check into the prompt — the failure classes a repair-retry costs a full extra billed call for", async () => {
     let seenSystem: unknown;
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") seenSystem = params.system;
+      if (callName(params) === "emit_system_model") seenSystem = params.system;
     });
 
     await reworkModel(checkout, [], [], { client });
@@ -256,7 +257,7 @@ describe("reworkModel", () => {
   it("hands every queued chat change to BOTH calls — the user's words and the self-contained instruction, oldest first", async () => {
     const userContents: { tool: string; content: string }[] = [];
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      const tool = (params.tools?.[0] as { name?: string } | undefined)?.name ?? "";
+      const tool = callName(params);
       userContents.push({ tool, content: JSON.stringify((params.messages[0] as { content: unknown }).content) });
     });
 
@@ -285,7 +286,7 @@ describe("reworkModel", () => {
   it("keeps queued chat changes out of the cacheable system prompt", async () => {
     let seenSystem: unknown;
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") seenSystem = params.system;
+      if (callName(params) === "emit_system_model") seenSystem = params.system;
     });
 
     await reworkModel(checkout, [], [{ request: "add a CDN", instruction: "Add a CDN." }], { client });
@@ -400,19 +401,14 @@ describe("the base call never sees the extended components", () => {
     // The revise step keeps the CDN it was given (an existing extended component may not vanish).
     const keepCdn = {
       content: [
-        {
-          type: "tool_use",
-          id: "call_extended",
-          name: "emit_extended_components",
-          input: {
+        { type: "text", text: JSON.stringify({
             components: [{ id: "cdn1", label: "Media CDN", kind: "cdn", hasOriginShield: { rationale: "No shielding described for the origin.", provenance: "default", value: false } }],
             edges: [{ from: "gw", to: "cdn1" }, { from: "cdn1", to: "svc" }],
-          },
-        },
+          }) },
       ],
     } as unknown as Anthropic.Message;
     const client = fakeClient([toolUseResponse(response), keepCdn], (params) => {
-      const tool = (params.tools?.[0] as { name?: string } | undefined)?.name ?? "";
+      const tool = callName(params);
       seen[tool] = JSON.stringify((params.messages[0] as { content: unknown }).content);
     });
     return { client, seen, run: () => reworkModel(model, [], [], { client }) };
@@ -503,7 +499,7 @@ describe("instance counts are set automatically", () => {
   it("tells the base rework call to raise instanceCount itself when the scale needs it, and to leave it small otherwise", async () => {
     let system = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") {
+      if (callName(params) === "emit_system_model") {
         system = (params.system as { text: string }[]).map((b) => b.text).join("");
       }
     });
@@ -530,7 +526,7 @@ describe("instance counts are set automatically", () => {
   it("tells the extended-components step the current scale, so it can size a load balancer — it was never shown the workload before", async () => {
     let reviseContent = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_extended_components") {
+      if (callName(params) === "emit_extended_components") {
         reviseContent = JSON.stringify((params.messages[0] as { content: unknown }).content);
       }
     });
@@ -702,7 +698,7 @@ describe("extended components are held to the same honesty rules as base ones", 
   const reviseResponse = (fallback: { value: boolean; provenance: string; rationale: string }): Anthropic.Message =>
     ({
       content: [
-        { type: "tool_use", id: "x", name: "emit_extended_components", input: { components: [dep(fallback)], edges: [{ from: "svc", to: "pay" }] } },
+        { type: "text", text: JSON.stringify({ components: [dep(fallback)], edges: [{ from: "svc", to: "pay" }] }) },
       ],
     }) as unknown as Anthropic.Message;
   const asked = [{ request: "give the payment provider a fallback", instruction: "Set hasFallback on pay to true." }];
@@ -808,7 +804,7 @@ describe("instance counts come from the tier groups, judged by the AI — not fr
   it("gives the base rework call every tier group as guidance, and says it is judgement rather than a formula", async () => {
     let system = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") {
+      if (callName(params) === "emit_system_model") {
         system = (params.system as { text: string }[]).map((b) => b.text).join("");
       }
     });
@@ -851,7 +847,7 @@ describe("load balancer routing on a Re-simulate", () => {
     hasHealthChecks: { value: false, provenance: "default", rationale: "No health checks described." },
   };
   const reviseWith = (edges: { from: string; to: string }[]): Anthropic.Message =>
-    ({ content: [{ type: "tool_use", id: "x", name: "emit_extended_components", input: { components: [lb], edges } }] }) as unknown as Anthropic.Message;
+    ({ content: [{ type: "text", text: JSON.stringify({ components: [lb], edges }) }] }) as unknown as Anthropic.Message;
   const withOldBalancer: SystemModel = {
     ...checkout,
     components: [...checkout.components, lb as never],
@@ -943,7 +939,7 @@ describe("tier-driven values follow the tier in both directions", () => {
   it("both prompts carry the same protection guidance, and the base one no longer says scale never switches a protection on", async () => {
     let system = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") system = (params.system as { text: string }[]).map((b) => b.text).join("");
+      if (callName(params) === "emit_system_model") system = (params.system as { text: string }[]).map((b) => b.text).join("");
     });
     await reworkModel(checkout, [], [], { client });
     expect(system).toMatch(/Protections follow the tier too, but only the BASELINE/);
@@ -979,7 +975,7 @@ describe("no component is silently dropped, and none is invented", () => {
   it("both reworks are told to add a component only when asked or needed, never because such systems typically have one", async () => {
     let base = "";
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      if ((params.tools?.[0] as { name?: string } | undefined)?.name === "emit_system_model") base = (params.system as { text: string }[]).map((b) => b.text).join("");
+      if (callName(params) === "emit_system_model") base = (params.system as { text: string }[]).map((b) => b.text).join("");
     });
     await reworkModel(checkout, [], [], { client });
     expect(base).toMatch(/Add a NEW component only when a listed fix or requested change asks for it/);
@@ -1007,7 +1003,7 @@ describe("a change that is only about extended kinds is not shown to the base ca
   const seen = (input: { changes?: { request: string; instruction: string; kinds?: string[] }[]; fixes?: never[] }) => {
     const content: Record<string, string> = {};
     const client = fakeClient([toolUseResponse(validReworkInput), emptyExtendedResponse()], (params) => {
-      const tool = (params.tools?.[0] as { name?: string } | undefined)?.name ?? "";
+      const tool = callName(params);
       content[tool] = JSON.stringify((params.messages[0] as { content: unknown }).content);
     });
     return { content, run: () => reworkModel(checkout, input.fixes ?? [], input.changes ?? [], { client }) };
@@ -1079,7 +1075,7 @@ describe("at the lowest tier a rework may not keep things scaled up (live: 100M 
       hasHealthChecks: { value: false, provenance: "default", rationale: "Not part of the described system." },
     });
     const revise = (value: string) =>
-      ({ content: [{ type: "tool_use", id: "x", name: "emit_extended_components", input: { keep: [], remove: [], components: [lb(value)], edges: [{ from: "gw", to: "lb1" }, { from: "lb1", to: "svc" }] } }] }) as unknown as Anthropic.Message;
+      ({ content: [{ type: "text", text: JSON.stringify({ keep: [], remove: [], components: [lb(value)], edges: [{ from: "gw", to: "lb1" }, { from: "lb1", to: "svc" }] }) }] }) as unknown as Anthropic.Message;
     const withLb: SystemModel = lowest({
       components: [...lowest().components, lb("multiple") as never],
       edges: [...checkout.edges, { from: "gw", to: "lb1" }, { from: "lb1", to: "svc" }],

@@ -47,7 +47,7 @@ const invalidFindingsInput = {
 
 function toolUseResponse(input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: "emit_failures", input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -215,7 +215,7 @@ describe("identifyFailures prompt", () => {
       messages: {
         create: async (params: { system: unknown }) => {
           system = JSON.stringify(params.system);
-          return { content: [{ type: "tool_use", id: "c", name: "emit_failures", input: { findings: [] } }] };
+          return { content: [{ type: "text", text: JSON.stringify({ findings: [] }) }] };
         },
       },
     } as unknown as Anthropic;

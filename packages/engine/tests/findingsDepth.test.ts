@@ -71,7 +71,7 @@ describe("area decisions and ranking", () => {
           seen?.push(JSON.stringify(p.messages[0]!.content));
           const input = responses[call++];
           if (!input) throw new Error("no more canned responses");
-          return { content: [{ type: "tool_use", id: "c", name: "emit_failures", input }] } as unknown as Anthropic.Message;
+          return { content: [{ type: "text", text: JSON.stringify(input) }] } as unknown as Anthropic.Message;
         },
       },
     } as unknown as Anthropic;
@@ -104,7 +104,7 @@ describe("area decisions and ranking", () => {
 
   it("the prompt defines all eight areas and says a finding in a non-applying area is a contradiction", async () => {
     let system = "";
-    const client = { messages: { create: async (p: { system: { text: string }[] }) => { system = p.system.map((b) => b.text).join(""); return { content: [{ type: "tool_use", id: "c", name: "emit_failures", input: { considered: all([]), findings: [] } }] }; } } } as unknown as Anthropic;
+    const client = { messages: { create: async (p: { system: { text: string }[] }) => { system = p.system.map((b) => b.text).join(""); return { content: [{ type: "text", text: JSON.stringify({ considered: all([]), findings: [] }) }] }; } } } as unknown as Anthropic;
     await identifyFailures(checkout, { client });
     for (const area of REVIEW_AREAS) expect(system).toContain(area);
     expect(system).toMatch(/A finding in an area you marked as not applying is a contradiction/);

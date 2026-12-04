@@ -14,7 +14,7 @@ import { checkout } from "../models/reference.js";
 
 function toolUseResponse(name: string, input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name, input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -220,7 +220,7 @@ describe("route prompt", () => {
       messages: {
         create: async (params: { system: unknown }) => {
           system = JSON.stringify(params.system).replace(/\\"/g, '"');
-          return { content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent: "question", affectsKinds: [], reply: "r", instruction: "" } }] };
+          return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] };
         },
       },
     } as unknown as import("@anthropic-ai/sdk").default;
@@ -234,7 +234,7 @@ describe("only an intent of 'change' is ever queued", () => {
     ({
       messages: {
         create: async () => ({
-          content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent, affectsKinds: [], reply, instruction: "Add a queue." } }],
+          content: [{ type: "text", text: JSON.stringify({ intent, affectsKinds: [], reply, instruction: "Add a queue." }) }],
         }),
       },
     }) as unknown as Anthropic;
@@ -270,7 +270,7 @@ describe("only an intent of 'change' is ever queued", () => {
       messages: {
         create: async (params: { system: unknown }) => {
           system = JSON.stringify(params.system).replace(/\\"/g, '"');
-          return { content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent: "question", affectsKinds: [], reply: "r", instruction: "" } }] };
+          return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] };
         },
       },
     } as unknown as Anthropic;
@@ -286,7 +286,7 @@ describe("route prompt kinds", () => {
       messages: {
         create: async (params: { system: unknown }) => {
           system = JSON.stringify(params.system).replace(/\\"/g, '"');
-          return { content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent: "question", affectsKinds: [], reply: "r", instruction: "" } }] };
+          return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] };
         },
       },
     } as unknown as Anthropic;
@@ -305,7 +305,7 @@ describe("the route prompt states the component limits and what the system holds
       messages: {
         create: async (params: { system: unknown }) => {
           system = JSON.stringify(params.system).replace(/\\"/g, '"');
-          return { content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent: "question", affectsKinds: [], reply: "r", instruction: "" } }] };
+          return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] };
         },
       },
     } as unknown as Anthropic;
@@ -321,7 +321,7 @@ describe("the route prompt states the component limits and what the system holds
 
 describe("the route reports which component kinds a change touches", () => {
   const respond = (input: Record<string, unknown>) =>
-    ({ messages: { create: async () => ({ content: [{ type: "tool_use", id: "c", name: "route_chat_message", input }] }) } }) as unknown as Anthropic;
+    ({ messages: { create: async () => ({ content: [{ type: "text", text: JSON.stringify(input) }] }) } }) as unknown as Anthropic;
 
   it("returns the AI's affectsKinds with a queued change, and no instruction or kinds for a no-change", async () => {
     const change = await chatWithProject(checkout, "Add a second load balancer.", [], [], [], [], {
@@ -344,7 +344,7 @@ describe("the route reports which component kinds a change touches", () => {
 
   it("the prompt defines the field with the exact kind values", async () => {
     let system = "";
-    const c = { messages: { create: async (p: { system: unknown }) => { system = JSON.stringify(p.system); return { content: [{ type: "tool_use", id: "c", name: "route_chat_message", input: { intent: "question", affectsKinds: [], reply: "r", instruction: "" } }] }; } } } as unknown as Anthropic;
+    const c = { messages: { create: async (p: { system: unknown }) => { system = JSON.stringify(p.system); return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] }; } } } as unknown as Anthropic;
     await chatWithProject(checkout, "hi", [], [], [], [], { client: c });
     expect(system).toContain("affectsKinds");
   });

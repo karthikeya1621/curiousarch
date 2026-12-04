@@ -1,8 +1,18 @@
 /**
  * The shared core behind every structured-output AI call in this package —
  * `fromProse`, `reworkModel`, `identifyFailures`, `explainFix`, chat. One LLM
- * call using tool-use, Zod validation against whatever schema the caller
- * passes, one repair retry on validation failure.
+ * call using structured outputs (`output_config.format`), Zod validation
+ * against whatever schema the caller passes, one repair retry on validation
+ * failure.
+ *
+ * Structured outputs, not a forced tool call (PLAN-7 phase 1): a forced
+ * `tool_choice` skips thinking, and Sonnet 5.5 / Opus 5.5 / Fable reject it
+ * with a 400. Callers still hand over an `Anthropic.Tool` — its
+ * `input_schema` is the strict-safe JSON Schema sent as the output format
+ * (same grammar compiler and limits as strict tools, so tests/toolSchema.test.ts
+ * still guards it), its `description` is appended to the system prompt, and
+ * its `name` labels the usage record. Keeping that shape left the seven
+ * callers untouched.
  *
  * Schema/tool-agnostic (originally lived inside fromProse.ts, hardcoded to
  * `SystemModelSchema`, before `identifyFailures` and the rest needed the
@@ -103,15 +113,19 @@ export interface AiCallRecord {
   messages: Anthropic.MessageParam[];
   toolName: string;
   /**
-   * ok: the tool output validated. invalid: it came back but failed schema
-   * validation (a retry may follow). no-tool: the model never called the
-   * tool. error: the request itself failed (network, timeout, API error) —
-   * no usage is known for these.
+   * ok: the output validated. invalid: it came back but failed validation (a
+   * retry may follow), or was cut off at `max_tokens` (no retry: the same cap
+   * would cut it off again). no-tool: no usable JSON came back — a refusal
+   * (`stop_reason: "refusal"`, no retry) or a reply that isn't JSON. The
+   * name predates structured outputs and is kept because the `ai_calls`
+   * table's check constraint lists exactly these four values. error: the
+   * request itself failed (network, timeout, API error) — no usage is known
+   * for these.
    */
   outcome: "ok" | "invalid" | "no-tool" | "error";
   /** The validation failure, or the request error message. */
   error?: string;
-  /** The tool arguments (ok/invalid), or the raw response content (no-tool). */
+  /** The parsed JSON output (ok/invalid), or the raw response content (no-tool). */
   output?: unknown;
   stopReason: string | null;
   /** Anthropic's request id, for support — absent on a client-injected fake. */
@@ -128,7 +142,7 @@ export interface AiCallRecord {
 
 export interface StructuredCallResult<T> {
   data: T;
-  /** The tool-call arguments before validation, for docs/inference-log.md. */
+  /** The output before validation (after `normalizeOutput`), for docs/inference-log.md. */
   raw: unknown;
   /** True if the first attempt failed validation and the retry succeeded. */
   repaired: boolean;
@@ -173,9 +187,29 @@ const DEFAULT_TIMEOUT_MS = 90_000;
 /**
  * Shared by every structured call. Recorded on each `AiCallRecord` too, so
  * "did this call hit the ceiling" is answerable from a stored row alone.
- * See the comment on the request below for why it's this high.
+ * Found live: 4096 cut off a large `reworkModel` answer once the extended
+ * kinds made 15-20+ component systems reachable; 8192 was the first fix.
+ * 16000 is the ceiling for a non-streaming request (larger ones risk SDK
+ * HTTP timeouts); PLAN-7 phase 2 moves to streaming before thinking tokens
+ * start counting against this.
  */
-const MAX_OUTPUT_TOKENS = 8192;
+const MAX_OUTPUT_TOKENS = 16000;
+
+/**
+ * Phase 1 runs with thinking off, so it is a pure transport change: same
+ * models, same (absent) reasoning, a different way to get JSON back. Sonnet
+ * 5 and Haiku 4.5 both accept `disabled`; Sonnet 5.5 rejects it, so phase 2
+ * replaces this with adaptive thinking plus a per-step effort.
+ */
+const THINKING: Anthropic.ThinkingConfigParam = { type: "disabled" };
+
+/** The text blocks of a response, joined — the JSON answer under structured outputs. */
+function responseText(content: Anthropic.ContentBlock[]): string {
+  return content
+    .filter((block): block is Anthropic.TextBlock => block.type === "text")
+    .map((block) => block.text)
+    .join("");
+}
 
 export async function runStructuredCall<T>(
   systemPrompt: string,
@@ -198,20 +232,20 @@ export async function runStructuredCall<T>(
   const model = options.model ?? REASONING_MODEL;
   const maxRetries = options.maxRetries ?? 1;
 
-  // Prompt caching: the system prompt and tool schema are identical across
-  // every call this label makes (every identifyFailures call shares the
-  // same instructions; every repair-retry attempt within one call reuses
-  // them too), so marking both as cache breakpoints lets Anthropic skip
-  // reprocessing that prefix on a cache hit — a large fraction of the cost
-  // on a call whose actual per-request payload (the model/message) is
-  // usually much smaller than its instructions. Two breakpoints, not one:
-  // system and tools are separate segments in the request, and marking
-  // only the tool doesn't reliably extend the cached range backward over
-  // the system text before it.
+  // Prompt caching: the system prompt is identical across every call this
+  // label makes (every identifyFailures call shares the same instructions;
+  // every repair-retry attempt within one call reuses them too), so it's a
+  // cache breakpoint. The tool's description is appended here because there
+  // is no tool any more for it to live on; it's static per label, so the
+  // prefix stays stable.
+  const fullSystemPrompt = tool.description ? `${systemPrompt}\n\nOutput: ${tool.description}` : systemPrompt;
   const cachedSystem: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
+    { type: "text", text: fullSystemPrompt, cache_control: { type: "ephemeral" } },
   ];
-  const cachedTool: Anthropic.Tool = { ...tool, cache_control: { type: "ephemeral" } };
+  const outputFormat: Anthropic.JSONOutputFormat = {
+    type: "json_schema",
+    schema: tool.input_schema as unknown as Record<string, unknown>,
+  };
 
   const messages: Anthropic.MessageParam[] = [
     ...(options.history ?? []),
@@ -221,47 +255,29 @@ export async function runStructuredCall<T>(
   let lastError = "";
   let lastRaw: unknown;
   /**
-   * Set only when the previous attempt actually produced a tool_use block
-   * (its id is required to build a valid assistant/tool_result turn pair
-   * below). Left unset after a "no tool_use block" attempt, since there's
-   * no prior tool call to reference — the repair message falls back to a
-   * plain user turn in that case.
+   * The previous attempt's response content, with its JSON text replaced by
+   * the NORMALIZED value (see `normalizeOutput`), so a repair retry shows the
+   * model its own prior answer, not just a description of what was wrong
+   * with it — a repair from the error alone was found live to repair
+   * blind. Left unset after an attempt that produced no JSON: the repair
+   * message falls back to a plain user turn then.
    */
-  let lastToolUseId: string | undefined;
+  let lastAssistantContent: Anthropic.ContentBlockParam[] | undefined;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
-      // See this file's own top comment: appending the repair instruction
-      // as a second, consecutive plain "user" message — with no assistant
-      // turn showing what the model actually output before — leaves the
-      // model repairing blind, with no way to see its own prior (invalid)
-      // answer, only the terse validation error. Anthropic's own
-      // tool-result feedback pattern — an assistant turn with the exact
-      // previous tool_use, followed by a user turn with a `tool_result`
-      // block marked `is_error: true` — gives the model its own prior
-      // output to correct against, not just a description of what was
-      // wrong with it.
-      if (lastToolUseId) {
+      if (lastAssistantContent) {
         messages.push(
-          { role: "assistant", content: [{ type: "tool_use", id: lastToolUseId, name: tool.name, input: lastRaw }] },
+          { role: "assistant", content: lastAssistantContent },
           {
             role: "user",
-            content: [
-              {
-                type: "tool_result",
-                tool_use_id: lastToolUseId,
-                is_error: true,
-                content: `Your previous structured output did not validate: ${lastError}\n\nCall the tool again with a corrected version that fixes exactly this problem.`,
-              },
-            ],
+            content: `Your previous output did not validate: ${lastError}\n\nRespond again with a corrected version that fixes exactly this problem.`,
           },
         );
       } else {
         messages.push({
           role: "user",
-          content:
-            `Your previous response did not call the tool: ${lastError}\n\n` +
-            "Call the tool with the structured output.",
+          content: `Your previous response was not the required JSON output: ${lastError}\n\nRespond with the structured output.`,
         });
       }
     }
@@ -275,7 +291,7 @@ export async function runStructuredCall<T>(
           attempt,
           model,
           maxTokens: MAX_OUTPUT_TOKENS,
-          systemPrompt,
+          systemPrompt: fullSystemPrompt,
           // A copy: `messages` grows on the next attempt's repair turn.
           messages: [...messages],
           toolName: tool.name,
@@ -293,20 +309,10 @@ export async function runStructuredCall<T>(
     try {
       response = await client.messages.create({
         model,
-        // Found live, once the 7 extended component kinds made genuinely
-        // large systems (15-20+ components, each with several trait
-        // objects and rationale strings) reachable: 4096 truncated the
-        // response mid-generation on a large `reworkModel` call, which
-        // then failed validation with "edges: Required; workload:
-        // Required" — not a bad answer, an incomplete one. Raised with
-        // headroom rather than tuned to the exact case that broke, since
-        // the whole point of adding more kinds is more components per
-        // system, and every structured call in this file shares this one
-        // constant.
         max_tokens: MAX_OUTPUT_TOKENS,
+        thinking: THINKING,
         system: cachedSystem,
-        tools: [cachedTool],
-        tool_choice: { type: "tool", name: tool.name },
+        output_config: { format: outputFormat },
         messages,
       });
     } catch (err) {
@@ -331,56 +337,79 @@ export async function runStructuredCall<T>(
       usage,
     };
 
-    const toolUse = response.content.find(
-      (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
-    );
+    // A refusal won't change on a repair retry of the same request, and a
+    // cut-off answer would be cut off again at the same cap — both used to
+    // fall through to a billed repair retry that couldn't succeed. Fail now;
+    // the web layer turns the throw into its friendly error.
+    if (response.stop_reason === "refusal") {
+      const category = response.stop_details?.category ?? "unspecified";
+      const error = `The model declined the request (refusal, category: ${category}).`;
+      emit({ outcome: "no-tool", error, output: response.content, ...responseMeta });
+      throw new Error(`${label}: ${error}`);
+    }
+    if (response.stop_reason === "max_tokens") {
+      const error = `The output was cut off at the ${MAX_OUTPUT_TOKENS}-token limit.`;
+      emit({ outcome: "invalid", error, output: response.content, ...responseMeta });
+      throw new Error(`${label}: ${error}`);
+    }
 
-    if (!toolUse) {
-      lastError = "The model responded without calling the tool.";
+    const text = responseText(response.content);
+    let output: unknown;
+    try {
+      output = JSON.parse(text);
+    } catch {
+      lastError = text.trim() === "" ? "The model responded with no output." : "The model's output was not valid JSON.";
       emit({ outcome: "no-tool", error: lastError, output: response.content, ...responseMeta });
       lastRaw = response.content;
-      lastToolUseId = undefined;
+      lastAssistantContent = undefined;
       if (process.env.STRUCTURED_CALL_DEBUG) {
-        console.error(`[${label}] attempt ${attempt}: no tool_use block. content:`, JSON.stringify(response.content));
+        console.error(`[${label}] attempt ${attempt}: no JSON output. content:`, JSON.stringify(response.content));
       }
       continue;
     }
 
     if (process.env.STRUCTURED_CALL_DEBUG) {
-      console.error(`[${label}] attempt ${attempt}: raw tool input:`, JSON.stringify(toolUse.input));
+      console.error(`[${label}] attempt ${attempt}: raw output:`, text);
     }
 
-    let candidate: unknown = toolUse.input;
+    let candidate: unknown = output;
     if (options.normalizeOutput) {
       try {
-        candidate = options.normalizeOutput(toolUse.input);
+        candidate = options.normalizeOutput(output);
       } catch {
-        candidate = toolUse.input;
+        candidate = output;
       }
     }
+    // Non-text blocks (thinking, once phase 2 turns it on) pass back
+    // unchanged; the answer text becomes the normalized value.
+    const echo = (): Anthropic.ContentBlockParam[] => [
+      ...response.content.filter((block) => block.type !== "text").map((block) => block as Anthropic.ContentBlockParam),
+      { type: "text", text: JSON.stringify(candidate) },
+    ];
+
     const parsed = schema.safeParse(candidate);
     if (parsed.success) {
       const resultProblem = options.validateResult?.(parsed.data);
       if (!resultProblem) {
-        emit({ outcome: "ok", output: toolUse.input, ...responseMeta });
+        emit({ outcome: "ok", output, ...responseMeta });
         return { data: parsed.data, raw: candidate, repaired: attempt > 0 };
       }
       // Schema-valid, but validateResult says it's still wrong — billed and
-      // repaired exactly like a Zod failure below (same emit, same
-      // tool_use/tool_result echo next iteration), not a separate path.
+      // repaired exactly like a Zod failure below (same emit, same echo of
+      // the prior answer next iteration), not a separate path.
       lastRaw = candidate;
-      lastToolUseId = toolUse.id;
+      lastAssistantContent = echo();
       lastError = resultProblem;
-      emit({ outcome: "invalid", error: lastError, output: toolUse.input, ...responseMeta });
+      emit({ outcome: "invalid", error: lastError, output, ...responseMeta });
       continue;
     }
 
     lastRaw = candidate;
-    lastToolUseId = toolUse.id;
+    lastAssistantContent = echo();
     lastError = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
       .join("; ");
-    emit({ outcome: "invalid", error: lastError, output: toolUse.input, ...responseMeta });
+    emit({ outcome: "invalid", error: lastError, output, ...responseMeta });
   }
 
   const rawSnippet = JSON.stringify(lastRaw)?.slice(0, 500);

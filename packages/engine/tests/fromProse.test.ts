@@ -21,6 +21,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { fromProse } from "../src/inference/fromProse.js";
 import { SYSTEM_PROMPT } from "../src/inference/prompt.js";
+import { callName } from "./helpers/callName.js";
 
 const validModelInput = {
   id: "toy",
@@ -58,7 +59,7 @@ const validWorkloadParamsInput = {
 
 function toolUseResponse(toolName: string, input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: toolName, input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -67,7 +68,7 @@ function textOnlyResponse(): Anthropic.Message {
 }
 
 function toolNameOf(args: unknown): string {
-  return (args as { tool_choice?: { name?: string } }).tool_choice?.name ?? "";
+  return callName(args);
 }
 
 const emptyExtendedComponentsInput = { components: [], edges: [] };
@@ -194,15 +195,15 @@ describe("fromProse", () => {
     ).rejects.toThrow(/after 0 repair attempt/i);
   });
 
-  it("gives the repair attempt its own previous tool call to correct, not just an error string", async () => {
+  it("gives the repair attempt its own previous answer to correct, not just an error string", async () => {
     // Discovered live (reworkModel, same shared retry loop): appending the
     // repair instruction as a second consecutive plain "user" message, with
     // no assistant turn showing what the model actually output before,
     // left it repairing blind — on a large input it reconstructed something
     // even MORE broken than the original rather than a precise fix. The fix
-    // is Anthropic's own tool-result feedback pattern: an assistant turn
-    // with the exact previous tool_use, then a user turn with a
-    // `tool_result` block. This test inspects the actual second
+    // is to echo the previous answer as an assistant turn, then a user turn
+    // naming what failed (under structured outputs there is no tool call to
+    // answer with a tool_result). This test inspects the actual second
     // `messages.create` call (for the topology tool specifically) to
     // confirm that shape, not just the outcome.
     const topologyCalls: unknown[] = [];
@@ -230,24 +231,20 @@ describe("fromProse", () => {
     expect(topologyCalls).toHaveLength(2);
     const secondCallMessages = (topologyCalls[1] as { messages: Anthropic.MessageParam[] }).messages;
 
-    // [user: original prose, assistant: the invalid tool_use, user: tool_result with the error]
+    // [user: original prose, assistant: the invalid answer, user: the error]
     expect(secondCallMessages).toHaveLength(3);
     expect(secondCallMessages[0]!.role).toBe("user");
 
     const assistantTurn = secondCallMessages[1]!;
     expect(assistantTurn.role).toBe("assistant");
-    const assistantContent = assistantTurn.content as Anthropic.ToolUseBlockParam[];
-    expect(assistantContent[0]!.type).toBe("tool_use");
-    expect(assistantContent[0]!.id).toBe("call_1"); // the id from the first (invalid) response
-    expect(assistantContent[0]!.input).toEqual(invalidModelInput);
+    const assistantContent = assistantTurn.content as Anthropic.TextBlockParam[];
+    expect(assistantContent).toHaveLength(1);
+    expect(assistantContent[0]!.type).toBe("text");
+    expect(JSON.parse(assistantContent[0]!.text)).toEqual(invalidModelInput);
 
     const repairTurn = secondCallMessages[2]!;
     expect(repairTurn.role).toBe("user");
-    const repairContent = repairTurn.content as Anthropic.ToolResultBlockParam[];
-    expect(repairContent[0]!.type).toBe("tool_result");
-    expect(repairContent[0]!.tool_use_id).toBe("call_1");
-    expect(repairContent[0]!.is_error).toBe(true);
-    expect(String(repairContent[0]!.content)).toMatch(/did not validate/i);
+    expect(String(repairTurn.content)).toMatch(/did not validate/i);
   });
 });
 
@@ -298,7 +295,7 @@ describe("fromProse: the description-coverage check", () => {
     const client = {
       messages: {
         create: async (args: { tools?: { name: string }[]; messages: { content: unknown }[] }) => {
-          const tool = args.tools?.[0]?.name ?? "";
+          const tool = callName(args);
           if (tool === "emit_workload_parameters") return toolUseResponse("emit_workload_parameters", validWorkloadParamsInput);
           if (tool === "emit_extended_components") return toolUseResponse("emit_extended_components", emptyExtendedComponentsInput);
           if (tool === "emit_coverage") return coverageResponse();
@@ -334,7 +331,7 @@ describe("fromProse: the description-coverage check", () => {
     const client = {
       messages: {
         create: async (args: { tools?: { name: string }[]; system?: unknown }) => {
-          const tool = args.tools?.[0]?.name ?? "";
+          const tool = callName(args);
           if (tool === "emit_coverage") { prompt = JSON.stringify(args.system); return coverageResponse(); }
           if (tool === "emit_workload_parameters") return toolUseResponse("emit_workload_parameters", validWorkloadParamsInput);
           if (tool === "emit_extended_components") return toolUseResponse("emit_extended_components", emptyExtendedComponentsInput);
@@ -388,7 +385,7 @@ describe("fromProse: the description-coverage check", () => {
     const client = {
       messages: {
         create: async (args: { tools?: { name: string }[] }) => {
-          const tool = args.tools?.[0]?.name ?? "";
+          const tool = callName(args);
           if (tool === "emit_workload_parameters") return toolUseResponse("emit_workload_parameters", validWorkloadParamsInput);
           if (tool === "emit_coverage") return coverageResponse();
           if (tool === "emit_extended_components") return toolUseResponse("emit_extended_components", { components: [lb], edges: [{ from: "gw", to: "lb1" }, { from: "lb1", to: "svc" }] });

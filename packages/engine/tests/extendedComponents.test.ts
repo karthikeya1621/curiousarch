@@ -51,7 +51,7 @@ const invalidResponse = {
 
 function toolUseResponse(input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: "emit_extended_components", input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -350,10 +350,12 @@ describe("reviseExtendedComponents keeps the existing wiring", () => {
 
     expect(result.edges).toEqual(previousEdges);
     expect(requests).toHaveLength(2);
-    // The second request is the repair, and its tool_result carries the complaint.
-    const repairTurn = JSON.stringify(requests[1]![2]!.content);
-    expect(repairTurn).toContain("is_error");
-    expect(repairTurn).toContain('\\"gw\\" -> \\"stripe-api\\"');
+    // The second request is the repair: the prior answer echoed as the
+    // assistant turn, then a user turn carrying the complaint.
+    expect(requests[1]![1]!.role).toBe("assistant");
+    const repairTurn = String(requests[1]![2]!.content);
+    expect(repairTurn).toMatch(/did not validate/);
+    expect(repairTurn).toContain('"gw" -> "stripe-api"');
   });
 
   it("throws once retries are exhausted by dropped edges alone", async () => {

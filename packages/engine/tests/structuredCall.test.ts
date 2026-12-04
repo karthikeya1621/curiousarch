@@ -27,8 +27,8 @@ const usage = {
 
 function toolResponse(input: unknown, extra: Record<string, unknown> = {}): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "tu_1", name: "emit_answer", input }],
-    stop_reason: "tool_use",
+    content: [{ type: "text", text: JSON.stringify(input) }],
+    stop_reason: "end_turn",
     usage,
     _request_id: "req_abc",
     ...extra,
@@ -64,11 +64,12 @@ describe("runStructuredCall onCall", () => {
       attempt: 0,
       outcome: "ok",
       toolName: "emit_answer",
-      stopReason: "tool_use",
+      stopReason: "end_turn",
       requestId: "req_abc",
-      systemPrompt: "SYSTEM",
+      // The tool's description rides along as the last line — there's no tool for it to live on.
+      systemPrompt: "SYSTEM\n\nOutput: x",
       output: { answer: "hi" },
-      maxTokens: 8192,
+      maxTokens: 16000,
       usage: { inputTokens: 120, outputTokens: 45, cacheCreationInputTokens: 10, cacheReadInputTokens: 800 },
     });
     expect(records[0]!.messages).toEqual([{ role: "user", content: "the question" }]);
@@ -99,12 +100,25 @@ describe("runStructuredCall onCall", () => {
     expect(records[0]!.output).toEqual([{ type: "text", text: "sorry" }]);
   });
 
-  it("records a truncated response by its stop reason", async () => {
+  it("fails fast on a cut-off answer — the same cap would cut off a retry too, so none is billed", async () => {
     const records: AiCallRecord[] = [];
-    await run([toolResponse({ answer: "" }, { stop_reason: "max_tokens" }), toolResponse({ answer: "ok" })], (r) =>
-      records.push(r),
-    );
-    expect(records[0]!.stopReason).toBe("max_tokens");
+    const cutOff = { content: [{ type: "text", text: '{"answ' }], stop_reason: "max_tokens", usage } as unknown as Anthropic.Message;
+    await expect(run([cutOff, toolResponse({ answer: "ok" })], (r) => records.push(r))).rejects.toThrow(/cut off/);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ outcome: "invalid", stopReason: "max_tokens" });
+  });
+
+  it("fails fast on a refusal, naming its category — a retry of the same request would be refused again", async () => {
+    const records: AiCallRecord[] = [];
+    const refusal = {
+      content: [],
+      stop_reason: "refusal",
+      stop_details: { type: "refusal", category: "cyber", explanation: null },
+      usage,
+    } as unknown as Anthropic.Message;
+    await expect(run([refusal, toolResponse({ answer: "ok" })], (r) => records.push(r))).rejects.toThrow(/declined.*cyber/);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ outcome: "no-tool", stopReason: "refusal" });
   });
 
   it("records a failed request (no usage known) and still throws it", async () => {
@@ -275,9 +289,9 @@ describe("runStructuredCall normalizeOutput", () => {
       (params) => seen.push(params as never),
     );
     expect(result.data.answer).toBe("fixed");
-    const echoed = JSON.stringify(seen[1]!.messages[1]!.content);
-    expect(echoed).toContain('"answer":""'); // what was validated — and what the error paths refer to
-    expect(echoed).not.toContain("original");
+    const echoed = seen[1]!.messages[1]!.content as { type: string; text: string }[];
+    expect(echoed).toEqual([{ type: "text", text: '{"answer":""}' }]); // what was validated — and what the error paths refer to
+    expect(JSON.stringify(echoed)).not.toContain("original");
   });
 
   it("falls back to the model's original output if the normalizer throws — it must never fail a call", async () => {
@@ -290,5 +304,38 @@ describe("runStructuredCall normalizeOutput", () => {
   it("does nothing when not given", async () => {
     const result = await run([toolResponse({ answer: "plain" })]);
     expect(result.data.answer).toBe("plain");
+  });
+});
+
+describe("runStructuredCall request shape", () => {
+  async function firstRequest(): Promise<Record<string, unknown>> {
+    let params: Record<string, unknown> = {};
+    const client = {
+      messages: {
+        create: async (p: Record<string, unknown>) => {
+          params = p;
+          return toolResponse({ answer: "hi" });
+        },
+      },
+    } as unknown as Anthropic;
+    await runStructuredCall("SYSTEM", "q", Schema, tool, { client }, "t");
+    return params;
+  }
+
+  it("asks for structured output with the tool's schema — no tool, no forced tool_choice (which skips thinking and newer models reject)", async () => {
+    const params = await firstRequest();
+    expect(params.tools).toBeUndefined();
+    expect(params.tool_choice).toBeUndefined();
+    expect(params.output_config).toEqual({ format: { type: "json_schema", schema: tool.input_schema } });
+  });
+
+  it("runs with thinking off in phase 1, so the change is transport only", async () => {
+    const params = await firstRequest();
+    expect(params.thinking).toEqual({ type: "disabled" });
+  });
+
+  it("keeps the system prompt as one cacheable block, with the tool's description appended", async () => {
+    const params = await firstRequest();
+    expect(params.system).toEqual([{ type: "text", text: "SYSTEM\n\nOutput: x", cache_control: { type: "ephemeral" } }]);
   });
 });

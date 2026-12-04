@@ -27,7 +27,7 @@ const invalidInput_noneIncluded = {
 
 function toolUseResponse(input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: "emit_workload_parameters", input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 

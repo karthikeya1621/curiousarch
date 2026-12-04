@@ -74,7 +74,7 @@ describe("identifyFailures includes the lint", () => {
   it("reports a structural problem even when the AI review comes back empty", async () => {
     const client = {
       messages: {
-        create: async () => ({ content: [{ type: "tool_use", id: "c", name: "emit_failures", input: { findings: [] } }] }),
+        create: async () => ({ content: [{ type: "text", text: JSON.stringify({ findings: [] }) }] }),
       },
     } as unknown as Anthropic;
     const m = { id: "m", name: "m", workload: {}, ...model([c("a", "service"), c("q", "queue"), c("b", "service")], [["a", "b"], ["a", "q"], ["q", "b"]]) } as never;

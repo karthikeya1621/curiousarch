@@ -119,7 +119,7 @@ export function buildTool(): Anthropic.Tool {
   return {
     name: TOOL_NAME,
     description:
-      "Emit the inferred capacity model for the system described in the prompt.",
+      "Emit the inferred architectural model for the system described in the prompt.",
     // Without this, the schema is only a hint — observed live: the model
     // wrapped its answer in a spurious outer key ("model", once even
     // "parameter name") instead of matching the schema's top level exactly.

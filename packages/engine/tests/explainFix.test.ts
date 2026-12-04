@@ -12,7 +12,7 @@ import { checkout } from "../models/reference.js";
 
 function toolUseResponse(input: unknown): Anthropic.Message {
   return {
-    content: [{ type: "tool_use", id: "call_1", name: "explain_fix", input }],
+    content: [{ type: "text", text: JSON.stringify(input) }],
   } as unknown as Anthropic.Message;
 }
 
@@ -64,11 +64,11 @@ describe("explainFix", () => {
     ).rejects.toThrow(/placeholder/i);
   });
 
-  it("throws when the model responds without calling the tool", async () => {
+  it("throws when the model responds without the JSON output", async () => {
     const client = fakeClient(textOnlyResponse());
     await expect(
       explainFix(checkout, "svc", "Add a circuit breaker", "CASCADING_FAILURE_RISK", { client }),
-    ).rejects.toThrow(/without calling the tool/i);
+    ).rejects.toThrow(/not valid JSON/i);
   });
 
   it("throws when the target component isn't in this model", async () => {
