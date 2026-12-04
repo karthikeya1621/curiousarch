@@ -49,7 +49,8 @@ user/project/version can be answered from SQL. To turn it on:
 3. Optional: `AI_MODEL_PRICES` — JSON `{"<model id>": {"inputPerMTok": 3,
    "outputPerMTok": 15}}` (USD per million tokens), to override a default or
    add a model. The two default tiers (`AI_REASONING_MODEL`/`AI_UTILITY_MODEL`
-   unset — Sonnet 5 and Haiku 4.5) are priced out of the box; a model this
+   unset — Sonnet 5.5 and Haiku 5.5) are priced out of the box, and an entry
+   may add `"cacheReadPerMTok"` where a model's cache reads aren't 0.1x input; a model this
    doesn't know the price of stores its tokens but a `null` cost rather than
    a guess (`cost_complete` is false in `ai_action_usage`).
 4. Optional: `AI_USAGE_LOG_PAYLOADS=false` to keep metrics only. By default

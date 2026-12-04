@@ -31,7 +31,7 @@ It's a learning tool, not a capacity planner: the point is to build the instinct
 |---|---|
 | Frontend | Next.js 16 (App Router), React, Zustand, React Flow + ELK.js for the diagram layout, Tailwind |
 | Backend | Next.js API routes on the Node.js runtime — no separate backend service |
-| AI | Anthropic Claude, called directly via the Messages API with structured tool-use output — Sonnet 5 for reasoning calls (topology, failure analysis, chat), Haiku 4.5 for a cheap utility extraction call |
+| AI | Anthropic Claude, called directly via the Messages API with structured output (JSON schema) and adaptive thinking — Sonnet 5.5 for the judgement calls (topology, Re-simulate, failure analysis), Haiku 5.5 at low effort for the utility calls (chat routing, workload extraction, fix explanations) |
 | Database / auth | Supabase (Postgres + Row-Level Security, including anonymous "guest" auth) |
 | Hosting | Vercel |
 | Testing | Vitest — **701 tests** across both workspaces |

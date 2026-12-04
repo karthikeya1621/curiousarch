@@ -2,7 +2,7 @@
 
 Shared context and rules: [../README.md](../README.md). Output format: [../REPORT-TEMPLATE.md](../REPORT-TEMPLATE.md).
 
-**Mission:** find real performance and AI-cost problems. Read-only; no paid calls; never print secrets. Reasoning model is Sonnet 5 ($2 / $10 per MTok), utility model Haiku 4.5 ($1 / $5).
+**Mission:** find real performance and AI-cost problems. Read-only; no paid calls; never print secrets. Reasoning model is Sonnet 5.5 ($2 / $10 per MTok, cache reads $0.10), utility model Haiku 5.5 ($0.10 / $0.50); every call uses adaptive thinking, and thinking tokens bill as output.
 
 ## Review at least
 
