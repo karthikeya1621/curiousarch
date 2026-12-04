@@ -189,7 +189,7 @@ export async function chatWithProject(
     // see structuredCall.ts's own comment on UTILITY_MODEL. `history` last:
     // it's chatWithProject's own dedicated parameter, not something
     // `options` should be able to shadow.
-    { model: UTILITY_MODEL, ...options, history },
+    { model: UTILITY_MODEL, effort: "low", ...options, history },
     "chatWithProject:route",
   );
 

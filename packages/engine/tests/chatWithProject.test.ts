@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { chatWithProject } from "../src/inference/chatWithProject.js";
+import { UTILITY_MODEL } from "../src/inference/structuredCall.js";
 import { checkout } from "../models/reference.js";
 
 function toolUseResponse(name: string, input: unknown): Anthropic.Message {
@@ -347,5 +348,15 @@ describe("the route reports which component kinds a change touches", () => {
     const c = { messages: { create: async (p: { system: unknown }) => { system = JSON.stringify(p.system); return { content: [{ type: "text", text: JSON.stringify({ intent: "question", affectsKinds: [], reply: "r", instruction: "" }) }] }; } } } as unknown as Anthropic;
     await chatWithProject(checkout, "hi", [], [], [], [], { client: c });
     expect(system).toContain("affectsKinds");
+  });
+});
+
+describe("the chat route is a utility step", () => {
+  it("runs on the utility model at low effort — classifying a message needs little thinking", async () => {
+    let params: Anthropic.MessageCreateParams | undefined;
+    const client = fakeClient([toolUseResponse("route_chat_message", questionRoute)], (p) => (params = p));
+    await chatWithProject(checkout, "why?", [], noFindings, noPendingFixes, noPendingChanges, { client });
+    expect(params!.model).toBe(UTILITY_MODEL);
+    expect(params!.output_config?.effort).toBe("low");
   });
 });

@@ -34,7 +34,7 @@ It's a learning tool, not a capacity planner: the point is to build the instinct
 | AI | Anthropic Claude, called directly via the Messages API with structured tool-use output — Sonnet 5 for reasoning calls (topology, failure analysis, chat), Haiku 4.5 for a cheap utility extraction call |
 | Database / auth | Supabase (Postgres + Row-Level Security, including anonymous "guest" auth) |
 | Hosting | Vercel |
-| Testing | Vitest — **691 tests** across both workspaces |
+| Testing | Vitest — **697 tests** across both workspaces |
 
 ## Repo structure
 
@@ -55,7 +55,7 @@ plans/              The phased product roadmap, from where the project currently
 
 ```bash
 npm install
-npm test           # 691 tests across both workspaces
+npm test           # 697 tests across both workspaces
 npm run typecheck
 npm run dev         # serves apps/web at http://localhost:3000
 ```

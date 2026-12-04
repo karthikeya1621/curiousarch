@@ -1,6 +1,6 @@
 # PLAN-7: Upgrade the AI layer to current Claude capabilities
 
-Status: **Phase 1 done and verified live (Dec 4 2026, $0.54: 8/8 eval scenarios clean, 0 retries, every schema accepted).** Phases 2–4 not started.
+Status: **Phases 1 and 2 done and verified live (Dec 4 2026).** Phase 1 ($0.54): 8/8 clean, every schema accepted. Phase 2 (~$1.35): 16/17 eval runs clean with 0 retries, and findings at medium effort deeper and faster than before. Phases 3–4 not started.
 
 ## Where we are
 
@@ -61,6 +61,14 @@ Rollback: revert one file and its tests.
 - Pricing (`apps/web/lib/usage/pricing.ts`): add `claude-sonnet-5-5` and `claude-haiku-5-5`, make the cache multipliers per model (Sonnet 5.5 read = $0.10/MTok), and bump `PRICE_VERSION`. Add a `thinking`/effort column to `AiCallRecord` so the dashboard can tell thinking cost apart from answer cost.
 
 Rollback: set `AI_REASONING_MODEL=claude-sonnet-5` and `AI_UTILITY_MODEL=claude-haiku-4-5-20251001`. The Phase 1 code path works on both.
+
+**As built** (where it differs from the bullets above):
+- **No streaming.** The SDK only demands streaming when no timeout is set, and the client sets one. The call timeout went from 90s to 150s and `MAX_OUTPUT_TOKENS` from 16000 to 32000. The slowest live call was 15.5s, so streaming isn't needed yet; revisit if calls ever approach the timeout.
+- **Rollback is not quite as written.** Every request sends adaptive thinking and `effort`, which Haiku 4.5 rejects, so `AI_UTILITY_MODEL` can't go back to Haiku 4.5 by env var. Sonnet 5 accepts both, so the reasoning rollback works. The full rollback is reverting the Phase 2 commit.
+- **Fallback:** sent only to `claude-sonnet-5-5`, as an extra body field plus a beta header, because this SDK version's non-beta types lack `fallbacks`. The usage record takes `response.model`, so a fallback is priced at the model that answered.
+- **Effort:** coverage check `low` (it's extraction), as are chat route, workload and explain-fix. Everything else uses the `medium` default. `effort` is on `AiCallRecord` but has no `ai_calls` column yet. The eval now prints per-step calls, time and output tokens.
+- **Findings at `high`:** fewer findings, a retry on both samples, 2–3x the cost of `medium`. Not adopted (`docs/context/findings-and-chat.md`).
+- Tests: 340 engine (+4) and 357 web (+2), each new test mutation-checked.
 
 ### Phase 3: Prompt audit for the new models
 

@@ -34,8 +34,29 @@ describe("computeCost", () => {
   });
 
   it("prices both default tiers out of the box — the ones structuredCall.ts falls back to with no env override", () => {
+    expect(prices["claude-sonnet-5-5"]).toBeDefined();
+    expect(prices["claude-haiku-5-5"]).toBeDefined();
+    // The previous defaults stay priced, for older rows and env-pinned deployments.
     expect(prices["claude-sonnet-5"]).toBeDefined();
     expect(prices[haiku]).toBeDefined();
+  });
+
+  it("uses a model's own cache-read price when it isn't 0.1x input (Sonnet 5.5 reads at $0.10/M, 0.05x)", () => {
+    const { costUsd, cacheSavingsUsd } = computeCost(
+      "claude-sonnet-5-5",
+      { inputTokens: 1000, outputTokens: 500, cacheCreationInputTokens: 2000, cacheReadInputTokens: 10_000 },
+      prices,
+    );
+    // $2/M in, $10/M out, $0.10/M cache read: 1000*2e-6 + 2000*2.5e-6 + 10000*0.1e-6 + 500*10e-6
+    expect(costUsd).toBeCloseTo(0.013, 9);
+    // 10k cache-read tokens at $1.90/M less than full input price.
+    expect(cacheSavingsUsd).toBeCloseTo(0.019, 9);
+  });
+
+  it("accepts a cache-read price in an AI_MODEL_PRICES override, and ignores a negative one", () => {
+    const custom = loadPrices('{"m1":{"inputPerMTok":1,"outputPerMTok":2,"cacheReadPerMTok":0.05},"m2":{"inputPerMTok":1,"outputPerMTok":2,"cacheReadPerMTok":-1}}');
+    expect(custom.m1).toEqual({ inputPerMTok: 1, outputPerMTok: 2, cacheReadPerMTok: 0.05 });
+    expect(custom.m2).toEqual({ inputPerMTok: 1, outputPerMTok: 2 });
   });
 
   it("takes prices for other models from AI_MODEL_PRICES, ignoring malformed entries and bad JSON", () => {

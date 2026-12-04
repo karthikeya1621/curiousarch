@@ -73,6 +73,8 @@ export async function findUncoveredParts(
       buildTool(),
       {
         maxRetries: 1,
+        // Extraction (list the named parts, match each to a component), not a judgement.
+        effort: "low",
         ...options,
         validateResult: (data) => checkCoverageIds((data as { parts: CoveragePart[] }).parts, known),
       },

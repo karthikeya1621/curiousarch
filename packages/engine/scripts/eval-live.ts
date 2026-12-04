@@ -105,7 +105,10 @@ const PRICES = loadPrices();
 const BUDGET = Number(process.env.EVAL_BUDGET ?? "1.0");
 let spentSoFar = 0;
 
-type CallRecord = { label: string; outcome: string; error?: string; model: string; usage?: { inputTokens: number; outputTokens: number; cacheCreationInputTokens: number; cacheReadInputTokens: number } };
+type CallRecord = { label: string; outcome: string; error?: string; model: string; durationMs: number; usage?: { inputTokens: number; outputTokens: number; cacheCreationInputTokens: number; cacheReadInputTokens: number } };
+
+/** Every call across the run, for the per-step time/token summary at the end (thinking makes calls longer). */
+const allCalls: { label: string; durationMs: number; outputTokens: number }[] = [];
 
 /** Options to hand to the engine, plus a way to turn the calls it made into an Outcome. */
 function track() {
@@ -114,6 +117,7 @@ function track() {
     onCall: (r: CallRecord) => {
       const cost = computeCost(r.model, r.usage, PRICES).costUsd;
       calls.push({ label: r.label, outcome: r.outcome, error: r.error, cost });
+      allCalls.push({ label: r.label, durationMs: r.durationMs, outputTokens: r.usage?.outputTokens ?? 0 });
       spentSoFar += cost ?? 0;
       if (spentSoFar > BUDGET) {
         console.log(`\nBUDGET GUARD: $${spentSoFar.toFixed(4)} spent, over the $${BUDGET.toFixed(2)} limit - aborting.`);
@@ -272,5 +276,13 @@ for (const [i, r] of results.entries()) {
   console.log(`  ${r.value.name.padEnd(20)} $${r.value.costUsd.toFixed(4)}  (wasted on failed attempts: $${r.value.wastedUsd.toFixed(4)})${note}`);
 }
 console.log(`  ${"TOTAL".padEnd(20)} $${totalCost.toFixed(4)}  (wasted: $${totalWasted.toFixed(4)})`);
+console.log("\nPer step (all scenarios):");
+const byLabel = new Map<string, typeof allCalls>();
+for (const c of allCalls) byLabel.set(c.label, [...(byLabel.get(c.label) ?? []), c]);
+for (const [label, cs] of [...byLabel].sort()) {
+  const avg = (f: (c: (typeof cs)[number]) => number) => Math.round(cs.reduce((t, c) => t + f(c), 0) / cs.length);
+  const slowest = Math.max(...cs.map((c) => c.durationMs));
+  console.log(`  ${label.padEnd(32)} ${String(cs.length).padStart(3)} calls  avg ${(avg((c) => c.durationMs) / 1000).toFixed(1)}s  max ${(slowest / 1000).toFixed(1)}s  avg out ${avg((c) => c.outputTokens)} tok`);
+}
 console.log(`\n${selected.length - broken}/${selected.length} scenarios clean; ${failedAttempts} failed attempts (retries) in total`);
 process.exit(broken === 0 ? 0 : 1);

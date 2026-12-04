@@ -80,7 +80,7 @@ missing feature — do not propose a node palette or a blank canvas.
 
 - **Judgment belongs to the AI; code enforces validity.** Structural rules (no dangling edges, no lost components, stated values kept, minimal at the lowest tier) live in code and in the final gate; design judgments (is a CDN origin sensible, is a shared database a risk) do not. Full statement: `docs/context/product-decisions.md`.
 - **Nothing wrong reaches a paying user.** Every build and Re-simulate result passes `finalGate.ts`; a failure retries once and then falls back to the previous version. `docs/context/inference-reliability.md`.
-- **Stay on Sonnet 5.** Depth comes from scaffolding (per-area decisions, graph facts, ranking), not a bigger model. `docs/context/findings-and-chat.md`.
+- **Stay on Sonnet** (Sonnet 5.5 since PLAN-7 phase 2, same price as Sonnet 5). Depth comes from scaffolding (per-area decisions, graph facts, ranking), not a bigger model. `docs/context/findings-and-chat.md`.
 - **No paid live runs unless asked; report their cost.** `docs/context/live-testing-log.md`.
 
 ## Current state
@@ -88,7 +88,7 @@ missing feature — do not propose a node palette or a blank canvas.
 The app is a working, full-loop product, not a prototype: describe a system
 in prose, get a diagram with AI-identified findings and fixes, apply fixes
 or chat free-form to queue changes to it, Re-simulate to apply everything queued, save/reopen
-multiple projects across sessions. 691 tests passing (336 engine + 355 web),
+multiple projects across sessions. 697 tests passing (340 engine + 357 web),
 typecheck clean across both workspaces, pushed to `origin/main`.
 
 **Auth + persistence.** Magic-link email and Google login (client-side
@@ -162,9 +162,9 @@ version of this section did exactly that. In short: PLAN-4 (validate with
 real outside users and audit finding quality at volume), PLAN-5
 (shippable — cost instrumentation, credits, payments), PLAN-6 (earn trust —
 demonstrable finding quality, replacing the deleted engine's numeric
-calibration), PLAN-7 (upgrade the AI layer: phase 1 done — structured outputs replace
-the forced tool call; next, Sonnet 5.5 / Haiku 5.5 with adaptive thinking
-and per-step effort). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
+calibration), PLAN-7 (upgrade the AI layer: phases 1-2 done — structured outputs
+instead of a forced tool call, then Sonnet 5.5 / Haiku 5.5 with adaptive
+thinking and per-step effort; next, a prompt audit and chat caching). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
 that's now shipped and were deleted rather than kept as a stale roadmap —
 see git history if you need them.
 

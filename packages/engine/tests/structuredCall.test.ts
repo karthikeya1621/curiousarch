@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { runStructuredCall, type AiCallRecord } from "../src/inference/structuredCall.js";
+import { runStructuredCall, type AiCallRecord, type StructuredCallOptions } from "../src/inference/structuredCall.js";
 
 const Schema = z.object({ answer: z.string().min(1) });
 const tool = {
@@ -69,7 +69,8 @@ describe("runStructuredCall onCall", () => {
       // The tool's description rides along as the last line — there's no tool for it to live on.
       systemPrompt: "SYSTEM\n\nOutput: x",
       output: { answer: "hi" },
-      maxTokens: 16000,
+      maxTokens: 32000,
+      effort: "medium",
       usage: { inputTokens: 120, outputTokens: 45, cacheCreationInputTokens: 10, cacheReadInputTokens: 800 },
     });
     expect(records[0]!.messages).toEqual([{ role: "user", content: "the question" }]);
@@ -308,34 +309,87 @@ describe("runStructuredCall normalizeOutput", () => {
 });
 
 describe("runStructuredCall request shape", () => {
-  async function firstRequest(): Promise<Record<string, unknown>> {
+  async function firstRequest(
+    extra: Partial<StructuredCallOptions> = {},
+  ): Promise<Record<string, unknown> & { requestOptions?: { headers?: Record<string, string> } }> {
     let params: Record<string, unknown> = {};
+    let requestOptions: { headers?: Record<string, string> } | undefined;
     const client = {
       messages: {
-        create: async (p: Record<string, unknown>) => {
+        create: async (p: Record<string, unknown>, o?: { headers?: Record<string, string> }) => {
           params = p;
+          requestOptions = o;
           return toolResponse({ answer: "hi" });
         },
       },
     } as unknown as Anthropic;
-    await runStructuredCall("SYSTEM", "q", Schema, tool, { client }, "t");
-    return params;
+    await runStructuredCall("SYSTEM", "q", Schema, tool, { client, ...extra }, "t");
+    return { ...params, requestOptions };
   }
 
   it("asks for structured output with the tool's schema — no tool, no forced tool_choice (which skips thinking and newer models reject)", async () => {
     const params = await firstRequest();
     expect(params.tools).toBeUndefined();
     expect(params.tool_choice).toBeUndefined();
-    expect(params.output_config).toEqual({ format: { type: "json_schema", schema: tool.input_schema } });
+    expect((params.output_config as { format: unknown }).format).toEqual({ type: "json_schema", schema: tool.input_schema });
   });
 
-  it("runs with thinking off in phase 1, so the change is transport only", async () => {
+  it("thinks adaptively, at medium effort unless the step says otherwise", async () => {
     const params = await firstRequest();
-    expect(params.thinking).toEqual({ type: "disabled" });
+    expect(params.thinking).toEqual({ type: "adaptive" });
+    expect((params.output_config as { effort: string }).effort).toBe("medium");
+    const low = await firstRequest({ effort: "low" });
+    expect((low.output_config as { effort: string }).effort).toBe("low");
+  });
+
+  it("asks for the server-side refusal fallback on Sonnet 5.5 only — Haiku 5.5 has none", async () => {
+    const sonnet = await firstRequest({ model: "claude-sonnet-5-5" });
+    expect(sonnet.fallbacks).toBe("default");
+    expect(sonnet.requestOptions?.headers?.["anthropic-beta"]).toBe("server-side-fallback-2026-07-01");
+
+    const haiku = await firstRequest({ model: "claude-haiku-5-5" });
+    expect(haiku.fallbacks).toBeUndefined();
+    expect(haiku.requestOptions).toBeUndefined();
   });
 
   it("keeps the system prompt as one cacheable block, with the tool's description appended", async () => {
     const params = await firstRequest();
     expect(params.system).toEqual([{ type: "text", text: "SYSTEM\n\nOutput: x", cache_control: { type: "ephemeral" } }]);
+  });
+});
+
+describe("runStructuredCall with thinking", () => {
+  it("records the model that actually answered — a refusal fallback can differ from the one asked for", async () => {
+    const records: AiCallRecord[] = [];
+    await run([toolResponse({ answer: "hi" }, { model: "claude-sonnet-5" })], (r) => records.push(r));
+    expect(records[0]!.model).toBe("claude-sonnet-5");
+  });
+
+  it("reads the answer past a leading thinking block, and passes that block back unchanged on a repair", async () => {
+    const thinking = { type: "thinking", thinking: "", signature: "sig_1" };
+    const first = {
+      content: [thinking, { type: "text", text: JSON.stringify({ answer: "" }) }],
+      stop_reason: "end_turn",
+      usage,
+    } as unknown as Anthropic.Message;
+    const second = {
+      content: [{ ...thinking, signature: "sig_2" }, { type: "text", text: JSON.stringify({ answer: "fixed" }) }],
+      stop_reason: "end_turn",
+      usage,
+    } as unknown as Anthropic.Message;
+    const seen: { messages: { role: string; content: unknown }[] }[] = [];
+    const inner = fakeClient([first, second]);
+    const client = {
+      messages: {
+        create: async (p: unknown) => {
+          seen.push(p as never);
+          return (inner as unknown as { messages: { create: (p: unknown) => unknown } }).messages.create(p);
+        },
+      },
+    } as unknown as Anthropic;
+
+    const result = await runStructuredCall("SYSTEM", "q", Schema, tool, { client }, "t");
+    expect(result.data.answer).toBe("fixed");
+    expect(seen[1]!.messages[1]!.content).toEqual([thinking, { type: "text", text: '{"answer":""}' }]);
   });
 });

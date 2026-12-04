@@ -34,6 +34,13 @@ export interface StructuredCallOptions {
   maxRetries?: number;
   /** Per-request timeout in ms. */
   timeoutMs?: number;
+  /**
+   * How much the model thinks before answering (adaptive thinking is always
+   * on). Defaults to `DEFAULT_EFFORT`; mechanical steps pass "low". Set per
+   * step at the call site, before `...options`, so a caller can still
+   * override it.
+   */
+  effort?: Effort;
   client?: Anthropic;
   /**
    * Prior conversation turns, prepended before the new user turn — the
@@ -106,7 +113,10 @@ export interface AiCallRecord {
   label: string;
   /** 0 for the first request, 1+ for a repair retry. */
   attempt: number;
+  /** The model that answered (a server-side refusal fallback can differ from the one asked for). */
   model: string;
+  /** The effort level asked for. Not stored in `ai_calls` yet (no column); there for logs and evals. */
+  effort?: Effort;
   maxTokens: number;
   systemPrompt: string;
   /** The messages exactly as sent on this attempt (a repair attempt includes the failed turn). */
@@ -164,8 +174,10 @@ export interface StructuredCallResult<T> {
  */
 // AI_REASONING_MODEL — judges the architecture: decides findings, topology,
 // how to implement a fix or a chat-requested change. Everything this
-// product's actual value depends on getting right.
-const REASONING_MODEL = process.env.AI_REASONING_MODEL || "claude-sonnet-5";
+// product's actual value depends on getting right. Sonnet 5.5: the same
+// price as Sonnet 5 (cache reads half), so this keeps the "stay on Sonnet"
+// decision (docs/context/findings-and-chat.md).
+const REASONING_MODEL = process.env.AI_REASONING_MODEL || "claude-sonnet-5-5";
 /**
  * AI_UTILITY_MODEL — everything else: a mechanical classification (is
  * this chat message a question or a change request?), snapping a stated
@@ -173,11 +185,18 @@ const REASONING_MODEL = process.env.AI_REASONING_MODEL || "claude-sonnet-5";
  * this fix fits." Never a call that decides what's wrong with a system or
  * how to change it (see workloadParameters.ts, chatWithProject.ts's route
  * call, explainFix.ts for where this is actually used). Still a
- * current-generation model, not a stale cheap one: Haiku 4.5, not an
- * older Haiku.
+ * current-generation model, not a stale cheap one: Haiku 5.5, about a tenth
+ * of Haiku 4.5's price. Haiku 4.5 can't be set back here: it rejects both
+ * adaptive thinking and `effort`, which every request now sends.
  */
-export const UTILITY_MODEL = process.env.AI_UTILITY_MODEL || "claude-haiku-4-5-20251001";
-const DEFAULT_TIMEOUT_MS = 90_000;
+export const UTILITY_MODEL = process.env.AI_UTILITY_MODEL || "claude-haiku-5-5";
+/**
+ * Was 90s. Thinking makes reasoning calls longer, and the SDK retries a
+ * timed-out request once, so a cap that is too tight doubles the wait. A
+ * Re-simulate makes its calls one after another inside a 300s route limit
+ * (`maxDuration`), so this stays well under it; measure before raising.
+ */
+const DEFAULT_TIMEOUT_MS = 150_000;
 
 /**
  * `label` only affects error-message text (which caller to blame in a
@@ -188,20 +207,35 @@ const DEFAULT_TIMEOUT_MS = 90_000;
  * Shared by every structured call. Recorded on each `AiCallRecord` too, so
  * "did this call hit the ceiling" is answerable from a stored row alone.
  * Found live: 4096 cut off a large `reworkModel` answer once the extended
- * kinds made 15-20+ component systems reachable; 8192 was the first fix.
- * 16000 is the ceiling for a non-streaming request (larger ones risk SDK
- * HTTP timeouts); PLAN-7 phase 2 moves to streaming before thinking tokens
- * start counting against this.
+ * kinds made 15-20+ component systems reachable; 8192 was the next step.
+ * Thinking tokens now count against it too, so 32000. Still a non-streaming
+ * request: the client's explicit `timeout` (DEFAULT_TIMEOUT_MS) is what
+ * bounds it, and the SDK only demands streaming when no timeout is set.
  */
-const MAX_OUTPUT_TOKENS = 16000;
+const MAX_OUTPUT_TOKENS = 32000;
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /**
- * Phase 1 runs with thinking off, so it is a pure transport change: same
- * models, same (absent) reasoning, a different way to get JSON back. Sonnet
- * 5 and Haiku 4.5 both accept `disabled`; Sonnet 5.5 rejects it, so phase 2
- * replaces this with adaptive thinking plus a per-step effort.
+ * Adaptive thinking on every call (PLAN-7 phase 2): the model decides how
+ * much to think, and `effort` scales it. Phase 1 ran with thinking off;
+ * before that, the forced tool call skipped thinking altogether, so no step
+ * had ever reasoned before answering. Medium for judgement steps; the
+ * mechanical ones pass "low".
  */
-const THINKING: Anthropic.ThinkingConfigParam = { type: "disabled" };
+const DEFAULT_EFFORT: Effort = "medium";
+
+/**
+ * Server-side refusal fallback: if Sonnet 5.5 declines (cyber or
+ * frontier_llm categories), the API re-runs the same request on Sonnet 5
+ * inside the same call. Sent only to Sonnet 5.5: Haiku 5.5 has no fallback,
+ * and other models aren't known to accept the field. Not in this SDK
+ * version's non-beta types, hence the header plus an extra body field.
+ */
+const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+function supportsDefaultFallback(model: string): boolean {
+  return model === "claude-sonnet-5-5";
+}
 
 /** The text blocks of a response, joined — the JSON answer under structured outputs. */
 function responseText(content: Anthropic.ContentBlock[]): string {
@@ -230,7 +264,9 @@ export async function runStructuredCall<T>(
   // slow call could otherwise take 3 x the timeout.
   const client = options.client ?? new Anthropic({ apiKey, timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS, maxRetries: 1 });
   const model = options.model ?? REASONING_MODEL;
+  const effort = options.effort ?? DEFAULT_EFFORT;
   const maxRetries = options.maxRetries ?? 1;
+  const fallback = supportsDefaultFallback(model);
 
   // Prompt caching: the system prompt is identical across every call this
   // label makes (every identifyFailures call shares the same instructions;
@@ -290,6 +326,7 @@ export async function runStructuredCall<T>(
           label,
           attempt,
           model,
+          effort,
           maxTokens: MAX_OUTPUT_TOKENS,
           systemPrompt: fullSystemPrompt,
           // A copy: `messages` grows on the next attempt's repair turn.
@@ -307,14 +344,16 @@ export async function runStructuredCall<T>(
 
     let response: Anthropic.Message;
     try {
-      response = await client.messages.create({
+      const body: Anthropic.MessageCreateParamsNonStreaming = {
         model,
         max_tokens: MAX_OUTPUT_TOKENS,
-        thinking: THINKING,
+        thinking: { type: "adaptive" },
         system: cachedSystem,
-        output_config: { format: outputFormat },
+        output_config: { format: outputFormat, effort },
         messages,
-      });
+        ...(fallback ? ({ fallbacks: "default" } as object) : {}),
+      };
+      response = await client.messages.create(body, fallback ? { headers: { "anthropic-beta": FALLBACK_BETA } } : undefined);
     } catch (err) {
       emit({
         outcome: "error",
@@ -332,6 +371,7 @@ export async function runStructuredCall<T>(
         }
       : undefined;
     const responseMeta = {
+      ...(response.model ? { model: response.model } : {}),
       stopReason: response.stop_reason ?? null,
       requestId: (response as { _request_id?: string | null })._request_id ?? null,
       usage,

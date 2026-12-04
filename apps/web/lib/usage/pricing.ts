@@ -10,15 +10,20 @@
  * override prices without a deploy via `AI_MODEL_PRICES`, a JSON object of
  * `{ "<model id>": { "inputPerMTok": <usd>, "outputPerMTok": <usd> } }`
  * (USD per million tokens), e.g. for the reasoning model
- * (`AI_REASONING_MODEL`, default `claude-sonnet-5`) — set it from
+ * (`AI_REASONING_MODEL`, default `claude-sonnet-5-5`) — set it from
  * Anthropic's pricing page.
  */
 
-export const PRICE_VERSION = "2026-09-22";
+export const PRICE_VERSION = "2026-12-04";
 
 export interface ModelPrice {
   inputPerMTok: number;
   outputPerMTok: number;
+  /**
+   * Cache-read price when it isn't the usual 0.1x of input — Sonnet 5.5
+   * reads cache at $0.10/MTok, 0.05x its $2 input.
+   */
+  cacheReadPerMTok?: number;
 }
 
 const DEFAULT_PRICES: Record<string, ModelPrice> = {
@@ -27,6 +32,12 @@ const DEFAULT_PRICES: Record<string, ModelPrice> = {
   // overrides them. Priced so a fresh setup shows real cost with no
   // AI_MODEL_PRICES at all; that var is then only for a price change or a
   // model swapped in via those two env vars.
+  "claude-sonnet-5-5": { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1 },
+  // Haiku 5.5's rate for prompts up to 100K tokens; longer prompts bill at
+  // $0.50/$2.50. No engine prompt comes near 100K.
+  "claude-haiku-5-5": { inputPerMTok: 0.1, outputPerMTok: 0.5 },
+  // The previous defaults: kept so rows recorded before the switch, and a
+  // deployment still pinned to them by env var, keep a known price.
   "claude-sonnet-5": { inputPerMTok: 2, outputPerMTok: 10 },
   "claude-haiku-4-5-20251001": { inputPerMTok: 1, outputPerMTok: 5 },
 };
@@ -56,7 +67,13 @@ export function loadPrices(overrides: string | undefined = process.env.AI_MODEL_
         price.inputPerMTok >= 0 &&
         price.outputPerMTok >= 0
       ) {
-        prices[model] = { inputPerMTok: price.inputPerMTok, outputPerMTok: price.outputPerMTok };
+        prices[model] = {
+          inputPerMTok: price.inputPerMTok,
+          outputPerMTok: price.outputPerMTok,
+          ...(typeof price.cacheReadPerMTok === "number" && price.cacheReadPerMTok >= 0
+            ? { cacheReadPerMTok: price.cacheReadPerMTok }
+            : {}),
+        };
       }
     }
   } catch {
@@ -78,12 +95,16 @@ export function computeCost(
 ): { costUsd: number | null; cacheSavingsUsd: number | null } {
   const price = prices[model];
   if (!price || !usage) return { costUsd: null, cacheSavingsUsd: null };
-  const perToken = { input: price.inputPerMTok / 1e6, output: price.outputPerMTok / 1e6 };
+  const perToken = {
+    input: price.inputPerMTok / 1e6,
+    output: price.outputPerMTok / 1e6,
+    cacheRead: (price.cacheReadPerMTok ?? price.inputPerMTok * CACHE_READ_MULTIPLIER) / 1e6,
+  };
   const costUsd =
     usage.inputTokens * perToken.input +
     usage.cacheCreationInputTokens * perToken.input * CACHE_WRITE_MULTIPLIER +
-    usage.cacheReadInputTokens * perToken.input * CACHE_READ_MULTIPLIER +
+    usage.cacheReadInputTokens * perToken.cacheRead +
     usage.outputTokens * perToken.output;
-  const cacheSavingsUsd = usage.cacheReadInputTokens * perToken.input * (1 - CACHE_READ_MULTIPLIER);
+  const cacheSavingsUsd = usage.cacheReadInputTokens * (perToken.input - perToken.cacheRead);
   return { costUsd, cacheSavingsUsd };
 }

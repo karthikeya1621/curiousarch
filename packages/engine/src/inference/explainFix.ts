@@ -89,7 +89,7 @@ export async function explainFix(
     // A one-sentence narration doesn't need the reasoning model, and is
     // bounded tighter than the shared 90s default — nothing here is
     // load-bearing enough to wait on. An explicit caller option wins.
-    { model: UTILITY_MODEL, timeoutMs: DEFAULT_TIMEOUT_MS, ...options },
+    { model: UTILITY_MODEL, timeoutMs: DEFAULT_TIMEOUT_MS, effort: "low", ...options },
     "explainFix",
   );
   return result.data;

@@ -147,7 +147,7 @@ export async function extractWorkloadParameters(
     // Snapping a stated number to the nearest ladder rung doesn't need
     // Sonnet — see structuredCall.ts's own comment on UTILITY_MODEL. An
     // explicit caller-supplied model (if any) still wins.
-    { model: UTILITY_MODEL, ...options, normalizeOutput: snapToLadder },
+    { model: UTILITY_MODEL, effort: "low", ...options, normalizeOutput: snapToLadder },
     "extractWorkloadParameters",
   );
   return result.data;
