@@ -166,12 +166,17 @@ export async function fromProse(description: string, options: FromProseOptions =
 async function fromProseOnce(description: string, options: FromProseOptions = {}, hint?: string): Promise<FromProseResult> {
   // The topology and extended calls see the hint; the workload and coverage calls do not.
   const brief = hint ? `${description}\n\nA previous attempt at this system broke these rules - avoid them: ${hint}.` : description;
+  // The build's judgement calls (topology draft, its coverage redraft, the extended-components step) think at high
+  // effort: measured live, high split the responsibilities a description names into their own components (search
+  // apart from catalog, transcoding apart from ingest) where medium folded them together, at about the same cost and
+  // ~30% longer builds. Re-simulate and findings stay at the medium default; workload and coverage keep their own.
+  const buildOptions: FromProseOptions = { effort: "high", ...options };
   // Two independent calls, not one — see workloadParameters.ts's own top
   // comment on why the topology schema had no room left for a workload
   // parameters field, discovered live. Run in parallel: the workload call
   // needs nothing from the topology call's result.
   const [firstDraft, workloadParameters] = await Promise.all([
-    runStructuredCall(SYSTEM_PROMPT, brief, SystemModelSchema, buildTool(), options, "fromProse"),
+    runStructuredCall(SYSTEM_PROMPT, brief, SystemModelSchema, buildTool(), buildOptions, "fromProse"),
     extractWorkloadParameters(description, options),
   ]);
 
@@ -188,7 +193,7 @@ async function fromProseOnce(description: string, options: FromProseOptions = {}
           `${description}\n\nA first draft of this model left out these parts the description names: ${uncovered.join("; ")}. Model each of them as a component (or fold it into an existing component only if it genuinely is one), keeping every part of the first draft and staying within ${MAX_BASE_COMPONENTS} components.`,
           SystemModelSchema,
           buildTool(),
-          options,
+          buildOptions,
           "fromProse:complete",
         );
       } catch {
@@ -201,7 +206,7 @@ async function fromProseOnce(description: string, options: FromProseOptions = {}
   // component ids to wire edges to, so it can only run once the topology
   // call has actually resolved (see extendedComponents.ts's own top
   // comment on why this is a separate call at all).
-  const extended = await proposeExtendedComponents(brief, topology.data, options);
+  const extended = await proposeExtendedComponents(brief, topology.data, buildOptions);
 
   const components = [...topology.data.components, ...extended.components];
   const workload = { ...topology.data.workload, ...workloadParameters };

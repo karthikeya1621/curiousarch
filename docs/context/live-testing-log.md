@@ -52,3 +52,12 @@ The first version also told the build prompt to leave pub/sub channels to the ex
 ## Chat routing at medium effort: 3/3 clean ($0.05)
 
 `EVAL_SET=flows EVAL_ONLY=chat` three times after moving the chat route to medium effort: every run answered the already-present payment provider, both "No"s and the missing search service without queuing, and queued the gateway rate limiting. Route calls averaged 1.2–1.4s.
+
+## Build at high vs medium effort, and whether any component kind is missing ($0.56)
+
+The 5 large eval descriptions plus the Apex-Arena-like one, built once with the build's Sonnet calls at medium (current) and once at high (utility calls unchanged). Both settings: 0 lint findings, 0 gate rebuilds, 1 step retry in 12 builds, the coverage redraft fired 2 of 6 times each. High drew slightly more components (Netflix-like 17 vs 14, Amazon-like 18 vs 16, Twitter-like 15 vs 14, Slack-like 13 vs 11; Uber-like 11 vs 12; Apex 12 and 12). The difference was splitting responsibilities the descriptions name into their own components, not invention: search split from catalog, transcoding from ingest (with a job queue), a message search service ("message history and search"), a follow-graph service ("follow others"), an inventory database ("orders reserve inventory"). Cost was about the same ($0.29 vs $0.27 for the six); builds took about 30% longer (average about 30s vs 23s, slowest 43s). One build per system per setting: a direction, not a measurement.
+
+Missing kinds: the 126 named parts the coverage check listed across the 12 builds all fit the existing 12 kinds. Search, recommendations, streaming, notifications, location and trending map to a service, whose traits cover their failure modes; the only "not-built" parts were people (users, riders, players, shoppers, sellers). The parts a first draft left out (third-party webhook integrations, two named subscribers) were added by the coverage redraft, so their final models had them. No evidence for adding a kind.
+
+
+Adopted: the build's Sonnet calls run at high effort. Full eval afterwards ($0.82): 15/15 clean, 0 retries; large builds 12-17 components; the topology call averaged 9.6s (6.6s at medium), slowest 23s.

@@ -31,10 +31,10 @@ It's a learning tool, not a capacity planner: the point is to build the instinct
 |---|---|
 | Frontend | Next.js 16 (App Router), React, Zustand, React Flow + ELK.js for the diagram layout, Tailwind |
 | Backend | Next.js API routes on the Node.js runtime — no separate backend service |
-| AI | Anthropic Claude, called directly via the Messages API with structured output (JSON schema) and adaptive thinking — Sonnet 5.5 for the judgement calls (topology, Re-simulate, failure analysis), Haiku 5.5 for the utility calls (chat routing at medium effort; workload extraction and fix explanations at low) |
+| AI | Anthropic Claude, called directly via the Messages API with structured output (JSON schema) and adaptive thinking — Sonnet 5.5 for the judgement calls (the build at high effort; Re-simulate and failure analysis at medium), Haiku 5.5 for the utility calls (chat routing at medium effort; workload extraction and fix explanations at low) |
 | Database / auth | Supabase (Postgres + Row-Level Security, including anonymous "guest" auth) |
 | Hosting | Vercel |
-| Testing | Vitest — **710 tests** across both workspaces |
+| Testing | Vitest — **711 tests** across both workspaces |
 
 ## Repo structure
 
@@ -55,7 +55,7 @@ plans/              The phased product roadmap, from where the project currently
 
 ```bash
 pnpm install
-pnpm test           # 710 tests across both workspaces
+pnpm test           # 711 tests across both workspaces
 pnpm typecheck
 pnpm dev            # serves apps/web at http://localhost:3000
 ```

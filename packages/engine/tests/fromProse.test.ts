@@ -398,3 +398,26 @@ describe("fromProse: the description-coverage check", () => {
     expect(result.model.edges).toContainEqual({ from: "gw", to: "lb1" });
   });
 });
+
+describe("the build thinks at high effort; its utility calls and Re-simulate do not", () => {
+  it("sends high to the topology draft and the extended step, and leaves workload and coverage at low", async () => {
+    const effortByStep = new Map<string, string>();
+    const client = {
+      messages: {
+        create: async (args: unknown) => {
+          const step = toolNameOf(args);
+          effortByStep.set(step, (args as { output_config: { effort: string } }).output_config.effort);
+          if (step === "emit_workload_parameters") return toolUseResponse(step, validWorkloadParamsInput);
+          if (step === "emit_coverage") return coverageResponse();
+          if (step === "emit_extended_components") return toolUseResponse(step, emptyExtendedComponentsInput);
+          return toolUseResponse("emit_system_model", validModelInput);
+        },
+      },
+    } as unknown as Anthropic;
+    await fromProse("a toy system", { client });
+    expect(effortByStep.get("emit_system_model")).toBe("high");
+    expect(effortByStep.get("emit_extended_components")).toBe("high");
+    expect(effortByStep.get("emit_workload_parameters")).toBe("low");
+    expect(effortByStep.get("emit_coverage")).toBe("low");
+  });
+});
