@@ -162,9 +162,9 @@ version of this section did exactly that. In short: PLAN-4 (validate with
 real outside users and audit finding quality at volume), PLAN-5
 (shippable — cost instrumentation, credits, payments), PLAN-6 (earn trust —
 demonstrable finding quality, replacing the deleted engine's numeric
-calibration), PLAN-7 (upgrade the AI layer: phases 1-3 done — structured outputs
-instead of a forced tool call, Sonnet 5.5 / Haiku 5.5 with adaptive
-thinking and per-step effort, and a prompt audit; next, chat caching). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
+calibration), PLAN-7 (complete — structured outputs instead of a forced tool call,
+Sonnet 5.5 / Haiku 5.5 with adaptive thinking and per-step effort, a
+prompt audit; the chat-caching phase was measured and closed). `plans/PLAN-0.md` through `PLAN-3.md` covered the work
 that's now shipped and were deleted rather than kept as a stale roadmap —
 see git history if you need them.
 

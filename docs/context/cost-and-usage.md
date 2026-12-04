@@ -12,3 +12,8 @@ With ~$0.81 of real usage logged: 54% of all spend was Re-simulate, and 48% of T
 ## The new models' prices are in the pricing table, including Sonnet 5.5's cheaper cache reads
 
 `apps/web/lib/usage/pricing.ts` (PRICE_VERSION 2026-12-04) prices `claude-sonnet-5-5` at $2/$10 with cache reads at $0.10 (0.05x input, not the usual 0.1x, via a per-model `cacheReadPerMTok`) and `claude-haiku-5-5` at $0.10/$0.50 (its rate for prompts up to 100K tokens; engine prompts are far below that). The old defaults stay priced for earlier rows. Thinking tokens bill as output and are inside `output_tokens`. Measured per small eval scenario: about $0.03 on the new models, against $0.05–0.08 before.
+
+
+## Chat prompt caching is not a lever on Haiku 5.5 (PLAN-7 phase 4 closed)
+
+Measured offline: a chat turn sends about 3,200 input tokens (system prompt about 2,800: 1,500 of fixed instructions, 1,250 of model and state), about $0.0003 on Haiku 5.5. Perfect caching would save at most about 30 cents per 1,000 chat messages. The system prompt is already identical between Re-simulates and queued changes, so its breakpoint already hits, and the sliding 8-message history window moves the prefix every turn once a chat is long. Restructuring the prompt to cache more would cost more to verify live than it saves. Revisit only if chat moves to a much more expensive model or the history window changes.

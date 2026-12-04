@@ -1,6 +1,6 @@
 # PLAN-7: Upgrade the AI layer to current Claude capabilities
 
-Status: **Phases 1–3 done and verified live (Dec 4 2026).** Phase 1 ($0.54): 8/8 clean, every schema accepted. Phase 2 (~$1.35): 16/17 eval runs clean, findings at medium deeper and faster. Phase 3 ($1.16): 15/15 clean with 0 retries, and findings retries gone (0 of 6 calls, was 3 of 6). Phase 4 not started.
+Status: **Complete (Dec 4 2026).** Phases 1–3 done and verified live: Phase 1 $0.54, Phase 2 ~$1.35, Phase 3 $1.16, about $3.05 in total. Phase 4 closed without code changes: measured, not worth doing (below).
 
 ## Where we are
 
@@ -89,7 +89,11 @@ Prompts were tuned against Sonnet 5 with no thinking. Run the `prompt-audit` pas
 - **Not changed:** broad capital-letter emphasis, "think like an architect", and two overlapping edge-keeping passages that agree.
 - **Tests:** 344 engine (+4), each new test mutation-checked.
 
-### Phase 4: Caching and chat structure (small cost win)
+### Phase 4: Caching and chat structure — closed, not done
+
+Measured offline before starting: the chat prompt is about 2,800 tokens (about 1,500 of fixed instructions, 1,250 of model and state), about 3,200 per turn with history. Phase 2 moved chat to Haiku 5.5, so a turn costs about $0.0003 uncached, and perfect caching would save at most that: about 30 cents per 1,000 chat messages. The premise was also overstated. The model JSON changes only on Re-simulate or when something is queued, so between those events the system prompt is identical and its breakpoint already hits. The sliding 8-message history window moves the prefix every turn once a chat is long, so history can't stay cached anyway. Moving the model out of the system prompt would change a prompt just verified live, and the check would cost more than the change saves. Revisit only if chat moves to a much more expensive model or the history window changes.
+
+Original proposal:
 
 - Chat puts the whole model JSON inside the **system prompt** (`chatWithProject.ts:151`), so the cached prefix breaks on every turn and the history after it is never cached. Change it to static instructions in `system` (cached) and the current model, findings and queue as the latest user turn's context, or as a mid-conversation `role: "system"` message (supported by Sonnet 5.5 and Haiku 5.5).
 - Remove the tool cache breakpoint that Phase 1 makes pointless. Keep the system breakpoint: repair retries and chat turns inside 5 minutes still hit it, and the 512-token minimum on the new models means short prompts cache now too.
