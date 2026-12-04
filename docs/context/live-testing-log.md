@@ -47,3 +47,8 @@ The Phase 3 Apex-Arena-like build, scaled the way the app does it: 10K users, Re
 ## One-channel fix (PLAN-8 #1) checked live ($1.89 in total, including a reverted first version)
 
 The first version also told the build prompt to leave pub/sub channels to the extended step. 3 multiplayer builds came out with a single broker and no duplicate ($0.12), but the full eval ($0.70) failed L-amazon. Diagnosis ($0.12) showed the build had dropped the shipping service the description names, so chat rightly found no "fulfilment" component; the Twitter-like rebuild seen in that eval did not reproduce. An A/B ($0.10) without that one sentence kept the shipping service in 2 of 2 builds, so the sentence was removed. The final code: 3 multiplayer builds with 0 duplicates and 0 gate rebuilds (the fan-out drawn as one queue; $0.13, after which the account ran out of credits mid-run); full eval after topping up ($0.73) 14/15, 0 retries, L-amazon clean. The one failure was F-chat-conversation, whose prompt #1 does not touch: on Haiku 5.5 at low effort, chat queued "Add a third-party payment provider" on a system that already had one (it read it as a second, backup provider) and did not queue "Add rate limiting on the gateway" although its reply described doing it. That scenario passed in the two full evals before this one.
+
+
+## Chat routing at medium effort: 3/3 clean ($0.05)
+
+`EVAL_SET=flows EVAL_ONLY=chat` three times after moving the chat route to medium effort: every run answered the already-present payment provider, both "No"s and the missing search service without queuing, and queued the gateway rate limiting. Route calls averaged 1.2–1.4s.

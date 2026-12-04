@@ -190,7 +190,10 @@ export async function chatWithProject(
     // see structuredCall.ts's own comment on UTILITY_MODEL. `history` last:
     // it's chatWithProject's own dedicated parameter, not something
     // `options` should be able to shadow.
-    { model: UTILITY_MODEL, effort: "low", ...options, history },
+    // Medium, not low: at low effort Haiku 5.5 misrouted messages inside a longer conversation (found live: it queued
+    // "add a payment provider" on a system that had one, and answered "add rate limiting" without queuing it). A chat
+    // turn costs about $0.0003, so the extra thinking is noise in cost; it adds about a second.
+    { model: UTILITY_MODEL, effort: "medium", ...options, history },
     "chatWithProject:route",
   );
 

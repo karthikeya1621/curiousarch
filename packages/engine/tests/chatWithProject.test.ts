@@ -352,12 +352,12 @@ describe("the route reports which component kinds a change touches", () => {
 });
 
 describe("the chat route is a utility step", () => {
-  it("runs on the utility model at low effort — classifying a message needs little thinking", async () => {
+  it("runs on the utility model at medium effort — low misrouted messages inside a longer conversation", async () => {
     let params: Anthropic.MessageCreateParams | undefined;
     const client = fakeClient([toolUseResponse("route_chat_message", questionRoute)], (p) => (params = p));
     await chatWithProject(checkout, "why?", [], noFindings, noPendingFixes, noPendingChanges, { client });
     expect(params!.model).toBe(UTILITY_MODEL);
-    expect(params!.output_config?.effort).toBe("low");
+    expect(params!.output_config?.effort).toBe("medium");
   });
 });
 
