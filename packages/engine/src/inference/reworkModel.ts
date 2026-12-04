@@ -97,6 +97,7 @@ Rules:
 ${TIER_GROUP_GUIDE}
 - Tier-driven values are yours to keep right, automatically: instance counts, consumer scaling and the baseline protections named in the tier groups above, for components you keep and components you add, in both directions as the scale is raised or lowered. Every OTHER protection (circuit breakers, stampede protection, dead-letter queues, fallbacks, versioning, locking, origin shields) stays as it is unless a listed fix or requested change asks for it - the separate review step reports those as risks. A protection you leave off is not a mistake here.
 - ${BOTH_ENDS_RULE}
+- A queue delivers each message to one consumer. Don't add a queue for events that several independent subscribers each need (that is a message broker, owned by the separate step), and don't add one beside an existing channel that already carries the same producer's messages to the same consumers.
 - Keep the same top-level "id" and "name" - you are reworking this system, not renaming it.
 - Preserve every existing connection between two components you're both keeping unless you have a specific architectural reason to remove it (including routing it through a newly inserted component) - a rework that silently drops real connections produces a diagram that no longer reflects the actual system.
 - At most ${MAX_BASE_COMPONENTS} components in your own output. If the holistic review would call for more, that's a sign to fold or reconsider something already there before adding, not to grow past the limit.

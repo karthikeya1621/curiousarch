@@ -207,3 +207,30 @@ describe("a pub/sub broker needs subscribers and a publisher", () => {
     expect(lintOf(model(comps, [["game", "bus"], ["bus", "anti"]]))).toEqual([]);
   });
 });
+
+describe("one stream, one channel", () => {
+  // The shape every live multiplayer-platform build drew: the base step's queue and the extended step's broker
+  // carrying the same producer's match results to the same three consumers.
+  const parts = [c("game", "service"), c("events", "queue"), c("bus", "message-broker"), c("board", "service"), c("cheat", "service"), c("stats", "service")];
+  const fanOut = (ch: string): [string, string][] => [["game", ch], [ch, "board"], [ch, "cheat"], [ch, "stats"]];
+
+  it("flags a queue and a broker from the same producer to the same consumers, once, naming both and the choice", () => {
+    const found = lintOf(model(parts, [...fanOut("events"), ...fanOut("bus")])).filter((f) => f.code === "DUPLICATE_ASYNC_CHANNEL");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.componentId).toBe("bus");
+    expect(found[0]!.title).toBe("GAME sends the same messages through both EVENTS and BUS");
+    expect(found[0]!.fixes[0]!.label).toMatch(/remove "events" or "bus"/);
+    expect(found[0]!.fixes[0]!.label).toMatch(/a broker when several independent subscribers each need every message/);
+  });
+
+  it("is quiet for one channel, and for two channels to different consumers (two streams the graph can't tell apart)", () => {
+    const dup = (m: ReturnType<typeof model>) => codes(m).filter((x) => x.startsWith("DUPLICATE_ASYNC_CHANNEL"));
+    expect(dup(model(parts, fanOut("bus")))).toEqual([]);
+    expect(dup(model(parts, [["game", "events"], ["events", "board"], ["game", "bus"], ["bus", "cheat"], ["bus", "stats"]]))).toEqual([]);
+  });
+
+  it("is quiet when the same consumers are fed by two different producers", () => {
+    const m = model([...parts, c("lobby", "service")], [["game", "events"], ["events", "board"], ["lobby", "bus"], ["bus", "board"]]);
+    expect(codes(m).filter((x) => x.startsWith("DUPLICATE_ASYNC_CHANNEL"))).toEqual([]);
+  });
+});

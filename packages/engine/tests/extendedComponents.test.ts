@@ -22,6 +22,8 @@ import {
   buildExtendedToolInputSchema,
   ReviseResponseSchema,
 } from "../src/inference/extendedComponents.js";
+import { SYSTEM_PROMPT } from "../src/inference/prompt.js";
+import { REWORK_PROMPT } from "../src/inference/reworkModel.js";
 import { MAX_EXTENDED_COMPONENTS, MAX_TOTAL_COMPONENTS } from "../src/types.js";
 
 const baseModel = {
@@ -712,5 +714,25 @@ describe("the propose step decides each kind before listing components", () => {
     expect(PROPOSE_PROMPT).toMatch(/first decide, for EACH of the 7 kinds in "considered"/);
     expect(PROPOSE_PROMPT).toMatch(/an answer that lists no components must come from seven considered "no" decisions/);
     expect(PROPOSE_PROMPT).toMatch(/a description that NAMES one .* has stated it - include it/);
+  });
+});
+
+describe("every step that draws a queue or broker is told: one stream, one channel", () => {
+  it("propose and revise carry the rule, and are told not to add a broker beside a base queue that already carries the stream", () => {
+    for (const p of [PROPOSE_PROMPT, REVISE_PROMPT]) {
+      expect(p).toMatch(/never a queue and a broker \(or two of either\) side by side/);
+      expect(p).toMatch(/don't add the broker beside it/);
+    }
+  });
+
+  // Tried and reverted (live, PLAN-8 #1): telling the BUILD prompt to leave pub/sub channels to the extended step made
+  // 2 of 2 Amazon-like builds drop the shipping service the description names (2 of 2 kept it without the sentence).
+  it("the base build prompt does not tell the build to leave channels out — that made it drop a named service", () => {
+    expect(SYSTEM_PROMPT).not.toMatch(/leave the channel between them to that step/);
+  });
+
+  it("the base rework prompt says the same, and not to add a queue beside an existing channel", () => {
+    expect(REWORK_PROMPT).toMatch(/Don't add a queue for events that several independent subscribers each need/);
+    expect(REWORK_PROMPT).toMatch(/beside an existing channel that already carries the same producer's messages to the same consumers/);
   });
 });

@@ -232,3 +232,24 @@ describe("reworkModel runs the final gate", () => {
     expect((await reworkModel(checkout, [], [], { client })).repaired).toBe(false);
   });
 });
+
+describe("checkFinalModel: one stream, one channel", () => {
+  const parts = [comp("gw", "gateway"), comp("game", "service"), comp("events", "queue"), comp("bus", "message-broker"), comp("board", "service"), comp("stats", "service")];
+  const fanOut = (ch: string): [string, string][] => [["game", ch], [ch, "board"], [ch, "stats"]];
+  const duplicated = () => model(parts, [["gw", "game"], ...fanOut("events"), ...fanOut("bus")]);
+
+  it("rejects a build that sends one producer's messages to the same consumers through a queue and a broker, naming the rule", () => {
+    const text = checkFinalModel(duplicated(), { anythingAsked: false }).join("|");
+    expect(text).toMatch(/GAME sends the same messages through both EVENTS and BUS/);
+    expect(text).toMatch(/a queue when each message goes to one consumer, a message broker when several independent subscribers each need every message/);
+  });
+
+  it("accepts the same system with one channel", () => {
+    const single = model(parts.filter((p) => p.id !== "events"), [["gw", "game"], ...fanOut("bus")]);
+    expect(checkFinalModel(single, { anythingAsked: false })).toEqual([]);
+  });
+
+  it("only counts a duplicate the result introduces: an older project that already has one can still be re-simulated", () => {
+    expect(checkFinalModel(duplicated(), { previous: duplicated(), anythingAsked: false })).toEqual([]);
+  });
+});

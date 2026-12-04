@@ -23,6 +23,18 @@ export const BOTH_ENDS_RULE = `Every queue and every message broker has both end
 /** The lint findings that mean the graph is incomplete (see BOTH_ENDS_RULE), not that the design has a weakness. */
 export const DEAD_END_CODES: ReadonlySet<string> = new Set(["QUEUE_NO_CONSUMER", "QUEUE_NO_PRODUCER", "BROKER_NO_SUBSCRIBER", "BROKER_NO_PUBLISHER"]);
 
+/**
+ * One channel per stream. Found live: every build of a multiplayer platform whose match results go to "an event stream
+ * that three subscribers consume" drew a queue (the base step, which can't draw a broker) AND a broker (the extended
+ * step) from the same producer to the same three consumers, and the findings review then reported the duplicate as
+ * critical: a defect the generator made, shown to the user as the system's top risk. Said to every step that draws a
+ * queue or broker (prompts), and enforced on the finished model (finalGate.ts).
+ */
+export const ONE_CHANNEL_RULE = `A producer's messages reach a given set of consumers through one channel: a queue when each message goes to one consumer, a message broker when several independent subscribers each need every message - never a queue and a broker (or two of either) side by side carrying the same producer's messages to the same consumers.`;
+
+/** The lint finding that means the generator drew one stream twice (see ONE_CHANNEL_RULE). */
+export const DUPLICATE_CHANNEL_CODE = "DUPLICATE_ASYNC_CHANNEL";
+
 const ASYNC_KINDS = new Set<string>(["queue", "message-broker"]);
 /** A component traffic passes THROUGH: a direct edge around it is redundant. */
 const PASS_THROUGH_KINDS = new Set<string>([...ASYNC_KINDS, "load-balancer"]);
@@ -208,6 +220,38 @@ export function lintTopology(model: Pick<SystemModel, "components" | "edges">): 
           },
         ],
       });
+    }
+  }
+
+  // The same producer reaching the same consumers through two async channels (see ONE_CHANNEL_RULE). Identical,
+  // non-empty consumer sets only: two channels to different consumers can be two different streams, which the
+  // graph alone can't tell apart.
+  const consumersOf = (id: string) => [...new Set(out.get(id) ?? [])].sort().join("\u0000");
+  const flagged = new Set<string>();
+  for (const producer of model.components) {
+    const channels = [...new Set(out.get(producer.id) ?? [])].filter((id) => ASYNC_KINDS.has(byId.get(id)?.kind ?? ""));
+    for (let i = 0; i < channels.length; i++) {
+      for (let j = i + 1; j < channels.length; j++) {
+        const [a, b] = [channels[i]!, channels[j]!];
+        const shared = consumersOf(a);
+        if (shared === "" || shared !== consumersOf(b) || flagged.has(b)) continue;
+        flagged.add(b);
+        const consumers = [...new Set(out.get(a) ?? [])].map(label).join(", ");
+        findings.push({
+          code: DUPLICATE_CHANNEL_CODE,
+          severity: "warning",
+          componentId: b,
+          title: `${label(producer.id)} sends the same messages through both ${label(a)} and ${label(b)}`,
+          explanation: `${label(producer.id)} reaches ${consumers} through two channels at once, so every message can be delivered twice and nobody can tell which path is the real one.`,
+          fixes: [
+            {
+              id: "keep-one-channel",
+              label: `Keep one channel from "${producer.id}" to ${consumers}: remove "${a}" or "${b}" and its edges (a broker when several independent subscribers each need every message, a queue when each message goes to one consumer)`,
+              tradeoff: "The consumers lose the second delivery path, which was only ever a duplicate of the first.",
+            },
+          ],
+        });
+      }
     }
   }
 

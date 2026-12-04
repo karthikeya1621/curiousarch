@@ -34,7 +34,7 @@ It's a learning tool, not a capacity planner: the point is to build the instinct
 | AI | Anthropic Claude, called directly via the Messages API with structured output (JSON schema) and adaptive thinking — Sonnet 5.5 for the judgement calls (topology, Re-simulate, failure analysis), Haiku 5.5 at low effort for the utility calls (chat routing, workload extraction, fix explanations) |
 | Database / auth | Supabase (Postgres + Row-Level Security, including anonymous "guest" auth) |
 | Hosting | Vercel |
-| Testing | Vitest — **701 tests** across both workspaces |
+| Testing | Vitest — **710 tests** across both workspaces |
 
 ## Repo structure
 
@@ -55,7 +55,7 @@ plans/              The phased product roadmap, from where the project currently
 
 ```bash
 pnpm install
-pnpm test           # 701 tests across both workspaces
+pnpm test           # 710 tests across both workspaces
 pnpm typecheck
 pnpm dev            # serves apps/web at http://localhost:3000
 ```
